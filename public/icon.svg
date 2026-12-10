@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#FDFBF4"/>
+  <rect x="20" y="20" width="472" height="472" rx="96" stroke="#D49B1A" stroke-width="12" fill="#FAF4E1"/>
+  <!-- Sky blue water droplet -->
+  <path d="M256 76C256 76 132 214 132 308C132 376.483 187.517 432 256 432C324.483 432 380 376.483 380 308C380 214 256 76 256 76Z" fill="#0284C7"/>
+  <!-- Golden sun arc reflection -->
+  <path d="M256 106C256 106 164 216 164 298C164 348.8 205.2 390 256 390" stroke="#F5C95F" stroke-width="12" stroke-linecap="round" opacity="0.75"/>
+  <!-- Growing golden-green crop sprout inside droplet -->
+  <path d="M256 390V242" stroke="#FDFBF4" stroke-width="16" stroke-linecap="round"/>
+  <path d="M256 322C212 316 184 282 184 240C226 240 252 268 256 322Z" fill="#F5C95F"/>
+  <path d="M256 286C300 280 328 246 328 204C286 204 260 232 256 286Z" fill="#4ADE80"/>
+</svg>
