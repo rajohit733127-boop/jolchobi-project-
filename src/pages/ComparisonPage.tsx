@@ -179,7 +179,7 @@ export const ComparisonPage: React.FC = () => {
               {t.comparison.totalRainfall} ({t.common.mm})
             </h2>
             <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={50}>
                 <BarChart data={chartData} margin={{top: 8, right: 12, left: -10, bottom: 0}}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                   <XAxis dataKey="name" tick={{fontSize: 12, fill: axisTick}} />

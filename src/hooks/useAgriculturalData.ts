@@ -1,10 +1,36 @@
-import {useMemo} from 'react';
+import React, {createContext, useContext, useMemo} from 'react';
 import {useLiveQuery} from 'dexie-react-hooks';
 import {db} from '../db/database';
 import {useApp} from '../context/AppContext';
-import type {Farmer, FieldPlot, Village} from '../types/models';
+import type {
+  CropRecord,
+  Farmer,
+  FieldObservation,
+  FieldPlot,
+  FieldPhoto,
+  RainfallRecord,
+  Village,
+} from '../types/models';
 
-export function useAgriculturalData() {
+export interface AgriculturalDataState {
+  loading: boolean;
+  villages: Village[];
+  farmers: Farmer[];
+  fields: FieldPlot[];
+  rainfallRecords: RainfallRecord[];
+  cropRecords: CropRecord[];
+  fieldObservations: FieldObservation[];
+  photos: FieldPhoto[];
+  villagesMap: Map<string, Village>;
+  farmersMap: Map<string, Farmer>;
+  fieldsMap: Map<string, FieldPlot>;
+  hasSampleInDb: boolean;
+  hasRealInDb: boolean;
+}
+
+const AgriculturalDataContext = createContext<AgriculturalDataState | null>(null);
+
+function useAgriculturalDataSource(): AgriculturalDataState {
   const {showSampleData} = useApp();
 
   const raw = useLiveQuery(async () => {
@@ -61,4 +87,17 @@ export function useAgriculturalData() {
       hasRealInDb,
     };
   }, [raw, showSampleData]);
+}
+
+export const AgriculturalDataProvider: React.FC<{children: React.ReactNode}> = ({children}) => {
+  const value = useAgriculturalDataSource();
+  return React.createElement(AgriculturalDataContext.Provider, {value}, children);
+};
+
+export function useAgriculturalData(): AgriculturalDataState {
+  const ctx = useContext(AgriculturalDataContext);
+  if (!ctx) {
+    throw new Error('useAgriculturalData must be used inside AgriculturalDataProvider');
+  }
+  return ctx;
 }

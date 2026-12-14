@@ -19,7 +19,7 @@ export const ToastBanner: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto z-50 md:max-w-md flex items-center gap-3 rounded-xl border px-4 py-3 shadow-lg transition-all ${toneClasses}`}
+      className={`fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto z-50 md:max-w-md flex items-center gap-3 rounded-xl border px-4 py-3 shadow-lg transition-opacity duration-150 ${toneClasses}`}
     >
       <Icon className="w-5 h-5 shrink-0" />
       <p className="text-sm font-medium flex-1">{toast.text}</p>
@@ -59,7 +59,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
       role="dialog"
       aria-modal="true"
     >
@@ -112,5 +112,5 @@ export const PhotoBlobImage: React.FC<PhotoBlobImageProps> = ({blob, alt, classN
     return <div className={`bg-[#F6F0DF] dark:bg-[#1D2C26] ${className}`} />;
   }
 
-  return <img src={url} alt={alt} className={className} />;
+  return <img src={url} alt={alt} loading="lazy" decoding="async" className={className} />;
 };

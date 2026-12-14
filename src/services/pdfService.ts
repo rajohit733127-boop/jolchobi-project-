@@ -78,22 +78,41 @@ export function generateFieldPdfReport(input: PdfReportInput): string {
   doc.setLineWidth(0.8);
   doc.line(0, 34, pageWidth, 34);
 
-  // Droplet emblem
-  doc.setFillColor(2, 132, 199);
-  doc.circle(margin + 5, 16, 5, 'F');
-  doc.setFillColor(245, 201, 95);
-  doc.circle(margin + 5, 16, 2, 'F');
+  // Official JolChhobi camera + water-drop + paddy vector emblem
+  doc.setDrawColor(9, 69, 26);
+  doc.setLineWidth(0.95);
+  doc.roundedRect(margin, 11.5, 16, 11, 2, 2, 'S');
+  doc.setFillColor(9, 69, 26);
+  doc.rect(margin + 13.2, 13, 1.1, 1.1, 'F');
+  doc.rect(margin + 14.6, 13, 1.1, 1.1, 'F');
 
-  doc.setTextColor(27, 42, 34);
+  // Blue water droplet centered over camera
+  doc.setFillColor(0, 128, 212);
+  doc.circle(margin + 8, 17.5, 4.4, 'F');
+  doc.triangle(margin + 8, 9.2, margin + 4.1, 16.5, margin + 11.9, 16.5, 'F');
+
+  // Green terraced paddy field & golden grain accent inside drop
+  doc.setFillColor(34, 139, 34);
+  doc.ellipse(margin + 8, 19.6, 3.3, 1.8, 'F');
+  doc.setFillColor(245, 180, 20);
+  doc.circle(margin + 9.5, 15.8, 1.1, 'F');
+
+  doc.setTextColor(0, 115, 198);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(17);
-  doc.text('JolChhobi', margin + 13, 15);
+  doc.text('Jol', margin + 19, 15.5);
+  doc.setTextColor(9, 69, 26);
+  doc.text('Chhobi', margin + 27.6, 15.5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(78, 96, 86);
-  doc.text('Village Rainfall and Crop-Stress Diary | Tapan Block, Dakshin Dinajpur', margin + 13, 21);
-  doc.text('SEVA First Innovation Program  |  Made by ROHIT ROY', margin + 13, 26.5);
+  doc.text('Village Rainfall and Crop-Stress Diary | Tapan Block, Dakshin Dinajpur', margin + 19, 21.5);
+  doc.text(
+    'SEVA First Innovation Program  |  Made by ROHIT ROY (VII), PM SHRI JAWAHAR NAVODAYA VIDYALAYA',
+    margin + 19,
+    27
+  );
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);

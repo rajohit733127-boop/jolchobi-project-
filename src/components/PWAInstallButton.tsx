@@ -19,7 +19,7 @@ export const PWAInstallButton: React.FC<Props> = ({compact = false}) => {
       <button
         type="button"
         onClick={install}
-        className={`inline-flex items-center justify-center gap-2 rounded-xl bg-[#0284C7] text-white font-medium hover:bg-[#0369A1] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+        className={`inline-flex items-center justify-center gap-2 rounded-xl bg-[#0284C7] text-white font-medium hover:bg-[#0369A1] active:scale-[0.98] transition-[background-color,transform] duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
           compact ? 'px-3 py-2 text-xs min-h-[38px]' : 'px-4 py-2.5 text-sm min-h-[44px]'
         }`}
       >
@@ -45,7 +45,7 @@ export const PWAInstallButton: React.FC<Props> = ({compact = false}) => {
 
         {showIOSGuide && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
             role="dialog"
             aria-modal="true"
             aria-labelledby="ios-install-title"

@@ -403,7 +403,7 @@ export const ReportsPage: React.FC = () => {
 
       {/* Import Validation & Duplicate Confirmation Modal */}
       {importReview?.valid && importReview.counts && importReview.payload && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="w-full max-w-lg rounded-2xl bg-[#FFFFFF] dark:bg-[#16221D] border border-[#E5DCC4] dark:border-[#2A3D35] p-6 space-y-4 shadow-2xl">
             <h3 className="font-display text-xl font-bold">{t.reports.importPreviewTitle}</h3>
             <div className="text-xs text-[#4E6056] dark:text-[#A3B5AC]">

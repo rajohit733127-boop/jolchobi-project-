@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Link, NavLink, useLocation} from 'react-router-dom';
 import {AnimatePresence, motion} from 'motion/react';
 import {
@@ -37,6 +37,11 @@ export const Layout: React.FC<LayoutProps> = ({children}) => {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  // Instant scroll-to-top on route change without laggy smooth-scroll fighting
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
+
   const navItems = [
     {to: '/', label: t.nav.home, icon: Home, end: true},
     {to: '/dashboard', label: t.nav.dashboard, icon: LayoutDashboard},
@@ -49,11 +54,6 @@ export const Layout: React.FC<LayoutProps> = ({children}) => {
     {to: '/reports', label: t.nav.reports, icon: FileText},
     {to: '/settings', label: t.nav.settings, icon: Settings},
   ];
-
-  const currentNav =
-    navItems.find((item) =>
-      item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)
-    ) ?? navItems[0];
 
   const mobilePrimaryTabs = [
     {to: '/', label: t.nav.home, icon: Home, end: true},
@@ -89,7 +89,7 @@ export const Layout: React.FC<LayoutProps> = ({children}) => {
                 to={item.to}
                 end={item.end}
                 className={({isActive}) =>
-                  `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 ${
+                  `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 ${
                     isActive
                       ? 'bg-[#E0F2FE] dark:bg-[#0C2D42] text-[#0369A1] dark:text-[#38BDF8] shadow-xs'
                       : 'text-[#3A4D43] dark:text-[#B9C9C0] hover:bg-[#F3EBD3]/70 dark:hover:bg-[#1C2A24] hover:text-[#1B2A22] dark:hover:text-[#F6F2E7]'
@@ -135,16 +135,19 @@ export const Layout: React.FC<LayoutProps> = ({children}) => {
 
       {/* Main Content Wrapper */}
       <div className="flex-1 flex flex-col lg:pl-64 min-h-screen">
-        {/* Top Header Bar (Desktop & Mobile Compact) */}
-        <header className="sticky top-0 z-20 h-14 border-b border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FDFBF4]/92 dark:bg-[#0F1714]/92 backdrop-blur-md px-4 lg:px-8 flex items-center justify-between gap-4">
-          {/* Left: Mobile brand or Desktop page title */}
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Link to="/" className="lg:hidden flex items-center gap-2 shrink-0">
-              <JolChhobiLogo size={30} />
+        {/* Top Header Bar (Desktop & Mobile Compact — solid surface avoids scroll-blur lag) */}
+        <header className="sticky top-0 z-20 h-14 border-b border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FDFBF4]/[0.97] dark:bg-[#0F1714]/[0.97] px-4 lg:px-8 flex items-center justify-between gap-4">
+          {/* Left: Persistent JolChhobi Logo & Brand Heading on Every Page */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Link to="/" className="flex items-center gap-2.5 shrink-0 whitespace-nowrap group">
+              <JolChhobiLogo
+                size={34}
+                className="transition-transform duration-200 group-hover:scale-105"
+              />
+              <span className="font-display text-base lg:text-lg font-bold tracking-tight text-[#1B2A22] dark:text-[#F6F2E7] group-hover:text-[#0284C7] dark:group-hover:text-[#38BDF8] transition-colors whitespace-nowrap">
+                {t.brand.name}
+              </span>
             </Link>
-            <span className="font-display text-base lg:text-lg font-semibold text-[#1B2A22] dark:text-[#F6F2E7] truncate">
-              {currentNav.label}
-            </span>
           </div>
 
           {/* Right: Language Switch, Theme Switch, Primary Add Action */}
@@ -217,32 +220,27 @@ export const Layout: React.FC<LayoutProps> = ({children}) => {
           </div>
         )}
 
-        {/* Main Viewport with Smooth Motion Transition */}
+        {/* Main Viewport with Zero-Blocking GPU-Composited Entry */}
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={location.pathname}
-              initial={{opacity: 0, y: 8}}
-              animate={{opacity: 1, y: 0}}
-              exit={{opacity: 0, y: -4}}
-              transition={{duration: 0.2, ease: [0.16, 1, 0.3, 1]}}
-            >
-              {children}
-            </motion.div>
-          </AnimatePresence>
+          <div key={location.pathname} className="jc-page-enter">
+            {children}
+          </div>
         </main>
 
         {/* Footer */}
         <footer className="border-t border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#131E19] px-4 lg:px-8 py-6 mb-16 lg:mb-0">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#4E6056] dark:text-[#A3B5AC]">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-[#1B2A22] dark:text-[#F6F2E7] font-semibold">
-                <span>{t.brand.name}</span>
-                <span aria-hidden="true">·</span>
-                <span>{t.brand.subtitle}</span>
-              </div>
-              <div>
-                {t.brand.program} · {t.brand.region}
+            <div className="flex items-center gap-3">
+              <JolChhobiLogo size={36} />
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 text-[#1B2A22] dark:text-[#F6F2E7] font-semibold">
+                  <span>{t.brand.name}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{t.brand.subtitle}</span>
+                </div>
+                <div>
+                  {t.brand.program} · {t.brand.region}
+                </div>
               </div>
             </div>
             <div className="flex flex-col sm:items-end gap-1">
@@ -257,10 +255,10 @@ export const Layout: React.FC<LayoutProps> = ({children}) => {
         </footer>
       </div>
 
-      {/* Mobile Fixed Bottom Navigation Bar */}
+      {/* Mobile Fixed Bottom Navigation Bar (solid surface avoids GPU scroll-blur stutter) */}
       <nav
         aria-label="Mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#FDFBF4]/95 dark:bg-[#131E19]/95 backdrop-blur-md border-t border-[#E5DCC4] dark:border-[#2A3D35] pb-safe"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#FDFBF4]/[0.98] dark:bg-[#131E19]/[0.98] border-t border-[#E5DCC4] dark:border-[#2A3D35] pb-safe"
       >
         <div className="grid grid-cols-5 h-15 items-center">
           {mobilePrimaryTabs.map((tab) => {
@@ -308,7 +306,7 @@ export const Layout: React.FC<LayoutProps> = ({children}) => {
               animate={{opacity: 1}}
               exit={{opacity: 0}}
               onClick={() => setMobileMenuOpen(false)}
-              className="lg:hidden fixed inset-0 z-40 bg-black/45 backdrop-blur-xs"
+              className="lg:hidden fixed inset-0 z-40 bg-black/50"
             />
             <motion.div
               initial={{y: '100%'}}
@@ -319,8 +317,9 @@ export const Layout: React.FC<LayoutProps> = ({children}) => {
             >
               <div className="w-10 h-1.5 rounded-full bg-[#D8CCA9] dark:bg-[#2E4239] mx-auto mb-4" />
               <div className="flex items-center justify-between mb-4">
-                <div className="font-display text-base font-semibold text-[#1B2A22] dark:text-[#F6F2E7]">
-                  {t.brand.name}
+                <div className="flex items-center gap-2.5 font-display text-base font-semibold text-[#1B2A22] dark:text-[#F6F2E7]">
+                  <JolChhobiLogo size={30} />
+                  <span>{t.brand.name}</span>
                 </div>
                 <button
                   type="button"

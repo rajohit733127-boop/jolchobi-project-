@@ -20,6 +20,7 @@ import {clearSampleData, resetSampleData, seedSampleData} from '../db/sampleData
 import {usePWAInstall} from '../hooks/usePWA';
 import {PWAInstallButton} from '../components/PWAInstallButton';
 import {ConfirmDialog} from '../components/CommonUI';
+import {JolChhobiLogo} from '../components/Logo';
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -346,16 +347,21 @@ export const SettingsPage: React.FC = () => {
       </section>
 
       {/* About JolChhobi */}
-      <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#16221D] p-6 space-y-3">
-        <div className="flex items-center gap-2.5">
-          <Info className="w-5 h-5 text-[#0284C7]" />
-          <h2 className="font-display text-lg font-semibold">{t.settings.aboutTitle}</h2>
-        </div>
-        <p className="text-sm text-[#4E6056] dark:text-[#A3B5AC] leading-relaxed">
-          {t.settings.aboutText}
-        </p>
-        <div className="text-xs font-semibold text-[#B47B09] dark:text-[#F0B93E] pt-1">
-          {t.brand.madeBy} · {t.brand.program}
+      <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#16221D] p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+          <JolChhobiLogo variant="full" size={68} />
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <Info className="w-5 h-5 text-[#0284C7]" />
+              <h2 className="font-display text-lg font-semibold">{t.settings.aboutTitle}</h2>
+            </div>
+            <p className="text-sm text-[#4E6056] dark:text-[#A3B5AC] leading-relaxed">
+              {t.settings.aboutText}
+            </p>
+            <div className="text-xs font-semibold text-[#B47B09] dark:text-[#F0B93E] pt-0.5">
+              {t.brand.madeBy} · {t.brand.program}
+            </div>
+          </div>
         </div>
       </section>
 

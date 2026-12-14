@@ -1,6 +1,5 @@
 import React, {useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
-import {motion} from 'motion/react';
 import {
   ArrowRight,
   BarChart3,
@@ -19,15 +18,14 @@ import {useApp} from '../context/AppContext';
 import {seedSampleData} from '../db/sampleData';
 import {JolChhobiLogo} from '../components/Logo';
 import {PWAInstallButton} from '../components/PWAInstallButton';
+import {HeroFieldScene} from '../components/HeroFieldScene';
 
-const HERO_IMG = '/src/assets/images/hero_tapan_paddy_sky_1796887814478.jpg';
 const GAUGE_IMG = '/src/assets/images/field_rain_gauge_1796887815144.jpg';
 
 export const HomePage: React.FC = () => {
   const {t, notify} = useApp();
   const navigate = useNavigate();
   const [loadingSample, setLoadingSample] = useState(false);
-  const [heroImgErr, setHeroImgErr] = useState(false);
   const [gaugeImgErr, setGaugeImgErr] = useState(false);
 
   const handleLoadDemo = async () => {
@@ -52,8 +50,8 @@ export const HomePage: React.FC = () => {
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch pt-2">
         <div className="lg:col-span-6 flex flex-col justify-between space-y-6">
           <div className="space-y-4">
-            <div className="flex items-center gap-3">
-              <JolChhobiLogo size={44} />
+            <div className="flex flex-wrap items-center gap-3.5">
+              <JolChhobiLogo variant="full" size={62} />
               <div className="text-xs font-medium text-[#B47B09] dark:text-[#F0B93E]">
                 {t.home.kicker}
               </div>
@@ -76,7 +74,7 @@ export const HomePage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-3">
               <Link
                 to="/add"
-                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold shadow-sm active:scale-[0.98] transition-all whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold shadow-sm active:scale-[0.98] transition-[background-color,transform] duration-150 whitespace-nowrap"
               >
                 <span>{t.home.startRecording}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -109,37 +107,10 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Hero Visual Frame */}
-        <motion.div
-          initial={{opacity: 0, scale: 0.985}}
-          animate={{opacity: 1, scale: 1}}
-          transition={{duration: 0.35, ease: [0.16, 1, 0.3, 1]}}
-          className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#F6F0DF] dark:bg-[#16221D] min-h-[260px] lg:min-h-[380px]"
-        >
-          {!heroImgErr ? (
-            <img
-              src={HERO_IMG}
-              alt="Golden morning light over rural West Bengal paddy fields in Tapan Block"
-              referrerPolicy="no-referrer"
-              onError={() => setHeroImgErr(true)}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-br from-[#E0F2FE] via-[#FDFBF4] to-[#FEF3C7] dark:from-[#0C2D42] dark:via-[#16221D] dark:to-[#33270B]">
-              <JolChhobiLogo size={64} />
-              <p className="mt-4 font-display text-lg font-semibold text-[#1B2A22] dark:text-[#F6F2E7]">
-                {t.brand.name}
-              </p>
-              <p className="text-xs text-[#4E6056] dark:text-[#A3B5AC] mt-1">{t.brand.region}</p>
-            </div>
-          )}
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-5 text-white">
-            <div className="text-xs font-medium text-[#FDE68A]">{t.brand.region}</div>
-            <div className="text-sm font-medium mt-0.5 text-white/95">
-              {t.brand.subtitle}
-            </div>
-          </div>
-        </motion.div>
+        {/* Interactive Three.js 3D Animated Paddy Field & Rain-Gauge Scene */}
+        <div className="lg:col-span-6 flex min-h-[320px] lg:min-h-[420px]">
+          <HeroFieldScene />
+        </div>
       </section>
 
       {/* Core Features Grid */}
@@ -158,11 +129,9 @@ export const HomePage: React.FC = () => {
             const Icon = featureIcons[idx % featureIcons.length];
             const accentSky = idx % 2 === 0;
             return (
-              <motion.div
+              <div
                 key={feat.title}
-                whileHover={{y: -3}}
-                transition={{duration: 0.18}}
-                className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-6 flex flex-col justify-between space-y-4"
+                className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-6 flex flex-col justify-between space-y-4 transition-transform duration-150 ease-out hover:-translate-y-0.5"
               >
                 <div className="space-y-3">
                   <div
@@ -181,7 +150,7 @@ export const HomePage: React.FC = () => {
                     {feat.desc}
                   </p>
                 </div>
-              </motion.div>
+              </div>
             );
           })}
         </div>
@@ -195,6 +164,8 @@ export const HomePage: React.FC = () => {
               src={GAUGE_IMG}
               alt="Field rain gauge next to young paddy seedlings in rural West Bengal"
               referrerPolicy="no-referrer"
+              loading="lazy"
+              decoding="async"
               onError={() => setGaugeImgErr(true)}
               className="w-full h-full object-cover"
             />

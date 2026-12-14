@@ -26,6 +26,7 @@ import {
   GROWTH_STAGES_ORDER,
   SOIL_CONDITIONS_ORDER,
 } from '../utils/aggregations';
+import {CropYieldPredictorCard} from '../components/CropYieldPredictorCard';
 
 const SOIL_BAR_COLORS: Record<string, string> = {
   dry: '#D97706',
@@ -38,7 +39,7 @@ const SOIL_BAR_COLORS: Record<string, string> = {
 
 export const AnalyticsPage: React.FC = () => {
   const {t, lang, rainfallUnit, theme} = useApp();
-  const {villages, fields, fieldsMap, rainfallRecords, cropRecords, fieldObservations} =
+  const {villages, villagesMap, fields, fieldsMap, rainfallRecords, cropRecords, fieldObservations} =
     useAgriculturalData();
 
   const [trendMode, setTrendMode] = useState<'daily' | 'weekly' | 'monthly' | 'seasonal'>('daily');
@@ -238,6 +239,16 @@ export const AnalyticsPage: React.FC = () => {
         />
       </div>
 
+      {/* Crop Yield Prediction Model (Hybrid Agronomy & Weighted Regression on Local Logs) */}
+      <CropYieldPredictorCard
+        rainfallRecords={filteredRain}
+        fieldObservations={filteredSoil}
+        cropRecords={filteredCrops}
+        fields={fields}
+        villagesMap={villagesMap}
+        variant="full"
+      />
+
       {/* E. Data Quality & Descriptive Insights */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5 rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 space-y-4">
@@ -324,7 +335,7 @@ export const AnalyticsPage: React.FC = () => {
           </p>
         ) : (
           <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" debounce={50}>
               <AreaChart data={trendData} margin={{top: 10, right: 12, left: -10, bottom: 0}}>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                 <XAxis dataKey="label" tick={{fontSize: 11, fill: axisTick}} />
@@ -355,7 +366,7 @@ export const AnalyticsPage: React.FC = () => {
             </p>
           ) : (
             <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={50}>
                 <BarChart data={cropStageData} margin={{top: 8, right: 8, left: -14, bottom: 0}}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                   <XAxis dataKey="stage" tick={{fontSize: 10, fill: axisTick}} />
@@ -381,7 +392,7 @@ export const AnalyticsPage: React.FC = () => {
             </p>
           ) : (
             <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={50}>
                 <BarChart data={soilData} margin={{top: 8, right: 8, left: -14, bottom: 0}}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                   <XAxis dataKey="label" tick={{fontSize: 10, fill: axisTick}} />

@@ -196,3 +196,253 @@ export function generateDescriptiveInsights(
 
   return insights;
 }
+
+export type RainfallWarningSeverity = 'none' | 'normal' | 'advisory' | 'severe';
+
+export interface VillageRainfallAlertSummary {
+  villageId: string;
+  villageName: string;
+  peakDayMm: number;
+  peakDayDate: string;
+  total3DayMm: number;
+  total7DayMm: number;
+  waterloggedCount: number;
+  gaugeCount: number;
+  estimatedCount: number;
+  reportedCount: number;
+  isSample: boolean;
+  level: 'normal' | 'advisory' | 'severe';
+}
+
+export interface HeavyRainfallWarningReport {
+  severity: RainfallWarningSeverity;
+  windowStart: string;
+  windowEnd: string;
+  recentRecordCount: number;
+  peakEntry: {
+    amountMm: number;
+    date: string;
+    villageId: string;
+    villageName: string;
+    source: RainfallRecord['source'];
+    isSample: boolean;
+  } | null;
+  max3DayMm: number;
+  max3DayVillage: string;
+  max7DayMm: number;
+  max7DayVillage: string;
+  waterloggedRecentCount: number;
+  sourceBreakdown: {
+    rain_gauge: number;
+    farmer_estimated: number;
+    reported_other: number;
+  };
+  includesSampleData: boolean;
+  affectedVillages: VillageRainfallAlertSummary[];
+  thresholds: {
+    advisorySingleDayMm: number;
+    severeSingleDayMm: number;
+    advisory3DayMm: number;
+    severe3DayMm: number;
+    advisory7DayMm: number;
+    severe7DayMm: number;
+  };
+}
+
+export const RAINFALL_WARNING_THRESHOLDS = {
+  advisorySingleDayMm: 35.0,
+  severeSingleDayMm: 64.5, // IMD Heavy Rain 24-hour threshold
+  advisory3DayMm: 60.0,
+  severe3DayMm: 100.0,
+  advisory7DayMm: 75.0,
+  severe7DayMm: 140.0,
+};
+
+function subtractIsoDays(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Calculates observation-based heavy rainfall warnings from recent diary entries.
+ * Anchors a 7-day window to the most recent recorded rainfall date in the dataset
+ * so farmers and students immediately see heavy rainfall & waterlogging alerts
+ * derived strictly from real stored diary records (never forecasts).
+ */
+export function calculateHeavyRainfallWarnings(
+  rainfallRecords: RainfallRecord[],
+  fieldObservations: FieldObservation[],
+  villagesMap: Map<string, {name: string}>
+): HeavyRainfallWarningReport {
+  if (rainfallRecords.length === 0) {
+    return {
+      severity: 'none',
+      windowStart: '',
+      windowEnd: '',
+      recentRecordCount: 0,
+      peakEntry: null,
+      max3DayMm: 0,
+      max3DayVillage: '',
+      max7DayMm: 0,
+      max7DayVillage: '',
+      waterloggedRecentCount: 0,
+      sourceBreakdown: {rain_gauge: 0, farmer_estimated: 0, reported_other: 0},
+      includesSampleData: false,
+      affectedVillages: [],
+      thresholds: RAINFALL_WARNING_THRESHOLDS,
+    };
+  }
+
+  // Anchor 7-day and 3-day recent windows to the most recent recorded rainfall entry
+  let latestDate = rainfallRecords[0].date;
+  for (const r of rainfallRecords) {
+    if (r.date > latestDate) latestDate = r.date;
+  }
+
+  const windowStart7d = subtractIsoDays(latestDate, 6);
+  const windowStart3d = subtractIsoDays(latestDate, 2);
+
+  const recentRain = rainfallRecords.filter((r) => r.date >= windowStart7d && r.date <= latestDate);
+  const recentSoil = fieldObservations.filter((s) => s.date >= windowStart7d && s.date <= latestDate);
+
+  const sourceBreakdown = {
+    rain_gauge: recentRain.filter((r) => r.source === 'rain_gauge').length,
+    farmer_estimated: recentRain.filter((r) => r.source === 'farmer_estimated').length,
+    reported_other: recentRain.filter((r) => r.source === 'reported_other').length,
+  };
+
+  const includesSampleData =
+    recentRain.some((r) => r.isSample) || recentSoil.some((s) => s.isSample);
+
+  const waterloggedRecentCount = recentSoil.filter((s) => s.soilCondition === 'waterlogged').length;
+
+  // Group recent records by village
+  const byVillage = new Map<string, RainfallRecord[]>();
+  for (const r of recentRain) {
+    const arr = byVillage.get(r.villageId) ?? [];
+    arr.push(r);
+    byVillage.set(r.villageId, arr);
+  }
+
+  let globalPeak: HeavyRainfallWarningReport['peakEntry'] = null;
+  let max3DayMm = 0;
+  let max3DayVillage = '';
+  let max7DayMm = 0;
+  let max7DayVillage = '';
+
+  const affectedVillages: VillageRainfallAlertSummary[] = [];
+
+  for (const [villageId, recs] of byVillage.entries()) {
+    const villageName = villagesMap.get(villageId)?.name ?? 'Unspecified';
+
+    // Aggregate per day within this village so multiple readings on same day combine accurately
+    const perDay = new Map<string, number>();
+    let peakRecord = recs[0];
+    for (const r of recs) {
+      perDay.set(r.date, Math.round(((perDay.get(r.date) ?? 0) + r.amountMm) * 10) / 10);
+      if (r.amountMm > peakRecord.amountMm) peakRecord = r;
+    }
+
+    let peakDayMm = 0;
+    let peakDayDate = peakRecord.date;
+    for (const [date, mm] of perDay.entries()) {
+      if (mm > peakDayMm) {
+        peakDayMm = mm;
+        peakDayDate = date;
+      }
+    }
+
+    const total7DayMm = Math.round(recs.reduce((s, r) => s + r.amountMm, 0) * 10) / 10;
+    const total3DayMm =
+      Math.round(
+        recs.filter((r) => r.date >= windowStart3d).reduce((s, r) => s + r.amountMm, 0) * 10
+      ) / 10;
+
+    const vWaterlogged = recentSoil.filter(
+      (s) => s.villageId === villageId && s.soilCondition === 'waterlogged'
+    ).length;
+
+    if (!globalPeak || peakRecord.amountMm > globalPeak.amountMm) {
+      globalPeak = {
+        amountMm: peakRecord.amountMm,
+        date: peakRecord.date,
+        villageId,
+        villageName,
+        source: peakRecord.source,
+        isSample: peakRecord.isSample,
+      };
+    }
+
+    if (total3DayMm > max3DayMm) {
+      max3DayMm = total3DayMm;
+      max3DayVillage = villageName;
+    }
+    if (total7DayMm > max7DayMm) {
+      max7DayMm = total7DayMm;
+      max7DayVillage = villageName;
+    }
+
+    let level: 'normal' | 'advisory' | 'severe' = 'normal';
+    if (
+      peakDayMm >= RAINFALL_WARNING_THRESHOLDS.severeSingleDayMm ||
+      total3DayMm >= RAINFALL_WARNING_THRESHOLDS.severe3DayMm ||
+      total7DayMm >= RAINFALL_WARNING_THRESHOLDS.severe7DayMm
+    ) {
+      level = 'severe';
+    } else if (
+      peakDayMm >= RAINFALL_WARNING_THRESHOLDS.advisorySingleDayMm ||
+      total3DayMm >= RAINFALL_WARNING_THRESHOLDS.advisory3DayMm ||
+      total7DayMm >= RAINFALL_WARNING_THRESHOLDS.advisory7DayMm ||
+      (vWaterlogged > 0 && peakDayMm >= 25.0)
+    ) {
+      level = 'advisory';
+    }
+
+    affectedVillages.push({
+      villageId,
+      villageName,
+      peakDayMm,
+      peakDayDate,
+      total3DayMm,
+      total7DayMm,
+      waterloggedCount: vWaterlogged,
+      gaugeCount: recs.filter((r) => r.source === 'rain_gauge').length,
+      estimatedCount: recs.filter((r) => r.source === 'farmer_estimated').length,
+      reportedCount: recs.filter((r) => r.source === 'reported_other').length,
+      isSample: recs.some((r) => r.isSample),
+      level,
+    });
+  }
+
+  affectedVillages.sort((a, b) => {
+    const rank = {severe: 2, advisory: 1, normal: 0};
+    if (rank[b.level] !== rank[a.level]) return rank[b.level] - rank[a.level];
+    return b.peakDayMm - a.peakDayMm;
+  });
+
+  const severity: RainfallWarningSeverity = affectedVillages.some((v) => v.level === 'severe')
+    ? 'severe'
+    : affectedVillages.some((v) => v.level === 'advisory')
+      ? 'advisory'
+      : 'normal';
+
+  return {
+    severity,
+    windowStart: windowStart7d,
+    windowEnd: latestDate,
+    recentRecordCount: recentRain.length,
+    peakEntry: globalPeak,
+    max3DayMm,
+    max3DayVillage,
+    max7DayMm,
+    max7DayVillage,
+    waterloggedRecentCount,
+    sourceBreakdown,
+    includesSampleData,
+    affectedVillages,
+    thresholds: RAINFALL_WARNING_THRESHOLDS,
+  };
+}
+

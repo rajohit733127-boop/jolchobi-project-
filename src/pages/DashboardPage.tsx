@@ -32,9 +32,12 @@ import {
   aggregateDailyRainfall,
   aggregateMonthlyRainfall,
   aggregateWeeklyRainfall,
+  calculateHeavyRainfallWarnings,
   GROWTH_STAGES_ORDER,
   SOIL_CONDITIONS_ORDER,
 } from '../utils/aggregations';
+import {HeavyRainfallWarningBanner} from '../components/HeavyRainfallWarningBanner';
+import {CropYieldPredictorCard} from '../components/CropYieldPredictorCard';
 
 const SOIL_COLORS: Record<string, string> = {
   dry: '#D97706',
@@ -50,6 +53,7 @@ export const DashboardPage: React.FC = () => {
   const {
     loading,
     villages,
+    fields,
     fieldsMap,
     villagesMap,
     rainfallRecords,
@@ -120,6 +124,11 @@ export const DashboardPage: React.FC = () => {
   const dailyData = useMemo(() => aggregateDailyRainfall(filteredRain), [filteredRain]);
   const weeklyData = useMemo(() => aggregateWeeklyRainfall(filteredRain), [filteredRain]);
   const monthlyData = useMemo(() => aggregateMonthlyRainfall(filteredRain), [filteredRain]);
+
+  const rainfallWarningReport = useMemo(
+    () => calculateHeavyRainfallWarnings(filteredRain, filteredSoil, villagesMap),
+    [filteredRain, filteredSoil, villagesMap]
+  );
 
   const soilDistData = useMemo(() => {
     const counts = new Map<string, number>();
@@ -418,6 +427,9 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Dynamic Heavy Rainfall Warning Banner (Computed from Recent Diary Entries) */}
+      <HeavyRainfallWarningBanner report={rainfallWarningReport} />
+
       {/* 6 Dynamic Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {kpiCards.map((card) => {
@@ -441,6 +453,16 @@ export const DashboardPage: React.FC = () => {
         })}
       </div>
 
+      {/* Compact Crop Yield Prediction Summary */}
+      <CropYieldPredictorCard
+        rainfallRecords={filteredRain}
+        fieldObservations={filteredSoil}
+        cropRecords={filteredCrops}
+        fields={fields}
+        villagesMap={villagesMap}
+        variant="compact"
+      />
+
       {/* Charts Grid A, B, C — Daily, Weekly, Monthly Rainfall */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 space-y-4">
@@ -460,16 +482,16 @@ export const DashboardPage: React.FC = () => {
             </p>
           ) : (
             <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={50}>
                 <BarChart data={dailyData} margin={{top: 8, right: 8, left: -12, bottom: 0}}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                   <XAxis dataKey="date" tick={{fontSize: 11, fill: axisTick}} tickFormatter={(v) => v.slice(5)} />
                   <YAxis tick={{fontSize: 11, fill: axisTick}} unit="mm" />
                   <Tooltip contentStyle={tooltipStyle} />
                   <Legend wrapperStyle={{fontSize: '12px'}} />
-                  <Bar dataKey="gaugeMm" name={t.rainfall.measuredCount} stackId="a" fill="#0284C7" radius={[3, 3, 0, 0]} />
-                  <Bar dataKey="estimatedMm" name={t.rainfall.estimatedCount} stackId="a" fill="#D49B1A" radius={[3, 3, 0, 0]} />
-                  <Bar dataKey="reportedMm" name={t.rainfall.reportedCount} stackId="a" fill="#64748B" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="gaugeMm" name={t.rainfall.measuredCount} stackId="a" fill="#0284C7" radius={[3, 3, 0, 0]} animationDuration={220} />
+                  <Bar dataKey="estimatedMm" name={t.rainfall.estimatedCount} stackId="a" fill="#D49B1A" radius={[3, 3, 0, 0]} animationDuration={220} />
+                  <Bar dataKey="reportedMm" name={t.rainfall.reportedCount} stackId="a" fill="#64748B" radius={[3, 3, 0, 0]} animationDuration={220} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -486,13 +508,13 @@ export const DashboardPage: React.FC = () => {
             </p>
           ) : (
             <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={50}>
                 <BarChart data={weeklyData} margin={{top: 8, right: 8, left: -12, bottom: 0}}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                   <XAxis dataKey="week" tick={{fontSize: 11, fill: axisTick}} />
                   <YAxis tick={{fontSize: 11, fill: axisTick}} unit="mm" />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="totalMm" name={t.common.mm} fill="#0EA5E9" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="totalMm" name={t.common.mm} fill="#0EA5E9" radius={[6, 6, 0, 0]} animationDuration={220} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -512,7 +534,7 @@ export const DashboardPage: React.FC = () => {
             </p>
           ) : (
             <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={50}>
                 <AreaChart data={monthlyData} margin={{top: 8, right: 8, left: -12, bottom: 0}}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                   <XAxis dataKey="month" tick={{fontSize: 11, fill: axisTick}} />
@@ -526,6 +548,7 @@ export const DashboardPage: React.FC = () => {
                     fill="#BAE6FD"
                     fillOpacity={theme === 'dark' ? 0.25 : 0.6}
                     strokeWidth={2}
+                    animationDuration={220}
                   />
                 </AreaChart>
               </ResponsiveContainer>
@@ -543,7 +566,7 @@ export const DashboardPage: React.FC = () => {
             </p>
           ) : (
             <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={50}>
                 <PieChart>
                   <Pie
                     data={soilDistData}
@@ -554,6 +577,7 @@ export const DashboardPage: React.FC = () => {
                     innerRadius={42}
                     outerRadius={74}
                     paddingAngle={2}
+                    animationDuration={220}
                   >
                     {soilDistData.map((entry) => (
                       <Cell key={entry.key} fill={entry.color} />
@@ -577,15 +601,15 @@ export const DashboardPage: React.FC = () => {
             </p>
           ) : (
             <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" debounce={50}>
                 <BarChart data={cropStageData} margin={{top: 8, right: 8, left: -16, bottom: 0}}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                   <XAxis dataKey="stage" tick={{fontSize: 10, fill: axisTick}} />
                   <YAxis allowDecimals={false} tick={{fontSize: 11, fill: axisTick}} />
                   <Tooltip contentStyle={tooltipStyle} />
                   <Legend wrapperStyle={{fontSize: '11px'}} />
-                  <Bar dataKey="normal" name={t.cropConditions.normal} stackId="c" fill="#2E8B57" />
-                  <Bar dataKey="stressed" name={lang === 'bn' ? 'দৃশ্যমান চাপ' : 'Visible stress'} stackId="c" fill="#D49B1A" />
+                  <Bar dataKey="normal" name={t.cropConditions.normal} stackId="c" fill="#2E8B57" animationDuration={220} />
+                  <Bar dataKey="stressed" name={lang === 'bn' ? 'দৃশ্যমান চাপ' : 'Visible stress'} stackId="c" fill="#D49B1A" animationDuration={220} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
