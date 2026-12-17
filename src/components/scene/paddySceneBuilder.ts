@@ -38,6 +38,18 @@ export interface EgretRig {
   centerZ: number;
 }
 
+export interface ButterflyRig {
+  group: THREE.Group;
+  leftWing: THREE.Group;
+  rightWing: THREE.Group;
+  centerX: number;
+  centerZ: number;
+  baseY: number;
+  orbitR: number;
+  speed: number;
+  phase: number;
+}
+
 export interface AnimatedPaddyScene {
   scene: THREE.Scene;
   skyUniforms: {
@@ -90,6 +102,7 @@ export interface AnimatedPaddyScene {
   cloudSprites: THREE.Sprite[];
   palmCrowns: THREE.Group[];
   egrets: EgretRig[];
+  butterflies: ButterflyRig[];
   setThemePalette: (isDark: boolean) => void;
   updateAtmosphere: (storm: number, isDark: boolean) => void;
   dispose: () => void;
@@ -669,6 +682,57 @@ function buildBengalEgret(): EgretRig {
     phase: 0,
     centerX: -1.5,
     centerZ: -5.5,
+  };
+}
+
+/**
+ * Delicate golden-amber & sky-blue butterfly fluttering gently above sunlit paddy panicles
+ */
+function buildPaddyButterfly(colorHex: string): ButterflyRig {
+  const group = new THREE.Group();
+  const wingMat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    roughness: 0.45,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+  });
+  const bodyMat = new THREE.MeshStandardMaterial({color: '#2B2118', roughness: 0.8});
+
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.045, 3, 6), bodyMat);
+  body.rotation.x = Math.PI / 2;
+  group.add(body);
+
+  const wShape = new THREE.Shape();
+  wShape.moveTo(0, 0.02);
+  wShape.quadraticCurveTo(0.055, 0.048, 0.062, 0.008);
+  wShape.quadraticCurveTo(0.045, -0.026, 0, -0.024);
+  wShape.closePath();
+  const wingGeo = new THREE.ShapeGeometry(wShape);
+  wingGeo.rotateX(-Math.PI / 2);
+
+  const leftWing = new THREE.Group();
+  const lw = new THREE.Mesh(wingGeo, wingMat);
+  lw.scale.x = -1;
+  leftWing.add(lw);
+  leftWing.position.set(-0.006, 0.004, 0);
+  group.add(leftWing);
+
+  const rightWing = new THREE.Group();
+  const rw = new THREE.Mesh(wingGeo, wingMat);
+  rightWing.add(rw);
+  rightWing.position.set(0.006, 0.004, 0);
+  group.add(rightWing);
+
+  return {
+    group,
+    leftWing,
+    rightWing,
+    centerX: 0,
+    centerZ: 0,
+    baseY: 0.95,
+    orbitR: 0.9,
+    speed: 0.9,
+    phase: 0,
   };
 }
 
@@ -1676,6 +1740,26 @@ export function createAnimatedPaddyScene(
     scene.add(eg.group);
   });
 
+  // 12b. Sunlit Paddy Butterflies hovering near foreground rice & bund flowers
+  const butterflySpecs = [
+    {col: '#FBBF24', cx: -1.4, cz: 1.6, by: 0.95, r: 0.95, sp: 0.85, ph: 0.2},
+    {col: '#F59E0B', cx: 1.9, cz: 0.6, by: 1.05, r: 1.1, sp: 0.72, ph: 1.9},
+    {col: '#38BDF8', cx: -0.2, cz: 2.8, by: 0.88, r: 0.75, sp: 1.05, ph: 3.1},
+    {col: '#FDE047', cx: 2.5, cz: 2.3, by: 1.12, r: 0.88, sp: 0.92, ph: 4.6},
+    {col: '#FB923C', cx: -2.6, cz: -0.9, by: 1.02, r: 1.25, sp: 0.68, ph: 5.5},
+  ];
+  const butterflies: ButterflyRig[] = butterflySpecs.map((spec) => {
+    const b = buildPaddyButterfly(spec.col);
+    b.centerX = spec.cx;
+    b.centerZ = spec.cz;
+    b.baseY = spec.by;
+    b.orbitR = spec.r;
+    b.speed = spec.sp;
+    b.phase = spec.ph;
+    scene.add(b.group);
+    return b;
+  });
+
   // 13. Sunlit Golden-Hour Atmospheric Motes (floating pollen / morning mist specks)
   const moteCount = 72;
   const motePos = new Float32Array(moteCount * 3);
@@ -1864,6 +1948,7 @@ export function createAnimatedPaddyScene(
     cloudSprites: clouds.sprites,
     palmCrowns,
     egrets,
+    butterflies,
     setThemePalette,
     updateAtmosphere,
     dispose,

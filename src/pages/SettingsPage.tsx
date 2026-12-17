@@ -346,8 +346,8 @@ export const SettingsPage: React.FC = () => {
         </ul>
       </section>
 
-      {/* About JolChhobi */}
-      <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#16221D] p-6 space-y-4">
+      {/* About JolChhobi & My Inventor */}
+      <section className="rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#16221D] p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4">
           <JolChhobiLogo variant="full" size={68} />
           <div className="space-y-1.5">
@@ -358,8 +358,22 @@ export const SettingsPage: React.FC = () => {
             <p className="text-sm text-[#4E6056] dark:text-[#A3B5AC] leading-relaxed">
               {t.settings.aboutText}
             </p>
-            <div className="text-xs font-semibold text-[#B47B09] dark:text-[#F0B93E] pt-0.5">
-              {t.brand.madeBy} · {t.brand.program}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-[#B47B09] dark:text-[#F0B93E] pt-0.5">
+              <span>{t.brand.madeBy} · {t.brand.program}</span>
+              <a
+                href="https://rohitroy.lovable.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#0284C7] dark:text-[#38BDF8] hover:underline"
+              >
+                rohitroy.lovable.app ↗
+              </a>
+              <Link
+                to="/inventor"
+                className="text-[#146B3A] dark:text-[#4ADE80] hover:underline"
+              >
+                {t.nav.inventor} →
+              </Link>
             </div>
           </div>
         </div>

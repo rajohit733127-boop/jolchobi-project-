@@ -2,12 +2,12 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --jc-canvas: #FDFBF4;
+  --jc-canvas: #F5F7F6;
   --jc-surface: #FFFFFF;
-  --jc-surface-soft: #F6F0DF;
-  --jc-border: #E5DCC4;
-  --jc-text: #1B2A22;
-  --jc-text-muted: #4E6056;
+  --jc-surface-soft: #ECF2EE;
+  --jc-border: rgba(16, 56, 36, 0.08);
+  --jc-text: #102B1D;
+  --jc-text-muted: #51665B;
   --jc-sky: #0284C7;
   --jc-sky-dark: #0369A1;
   --jc-sky-soft: #E0F2FE;
@@ -19,12 +19,12 @@
 }
 
 .dark {
-  --jc-canvas: #0F1714;
-  --jc-surface: #16221D;
-  --jc-surface-soft: #1D2C26;
-  --jc-border: #2A3D35;
-  --jc-text: #F6F2E7;
-  --jc-text-muted: #A3B5AC;
+  --jc-canvas: #0A120E;
+  --jc-surface: #121E18;
+  --jc-surface-soft: #192821;
+  --jc-border: rgba(255, 255, 255, 0.09);
+  --jc-text: #F4F8F5;
+  --jc-text-muted: #9CB1A6;
   --jc-sky: #38BDF8;
   --jc-sky-dark: #0EA5E9;
   --jc-sky-soft: #0C2D42;
@@ -36,12 +36,19 @@
 }
 
 @layer base {
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   html {
-    font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
     background-color: var(--jc-canvas);
     color: var(--jc-text);
     -webkit-tap-highlight-color: transparent;
-    text-rendering: optimizeSpeed;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   h1, h2, h3, .font-display {
@@ -63,7 +70,7 @@
   letter-spacing: 0.008em;
 }
 
-/* Crisp compositor-only route entry animation (zero blocking exit wait) */
+/* Smooth iOS-inspired compositor-only route entry */
 @keyframes jcPageEnter {
   from {
     opacity: 0;
@@ -76,7 +83,22 @@
 }
 
 .jc-page-enter {
-  animation: jcPageEnter 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: jcPageEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes jcAmbientShimmer {
+  0%, 100% {
+    opacity: 0.32;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 0.56;
+    transform: translate3d(6px, -4px, 0) scale(1.04);
+  }
+}
+
+.jc-ambient-glow {
+  animation: jcAmbientShimmer 6.5s ease-in-out infinite;
 }
 
 /* Smooth focus accessibility */
@@ -89,7 +111,7 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
-/* Safe area for mobile bottom navigation */
+/* Safe area for iOS home indicator & bottom navigation */
 .pb-safe {
   padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
 }

@@ -30,6 +30,7 @@ import {
 } from '../db/services';
 import {formatLocalizedDate, formatRainfallValue} from '../i18n';
 import {ConfirmDialog} from '../components/CommonUI';
+import {RecordMaintainerCard} from '../components/RecordMaintainerCard';
 import type {
   AreaUnit,
   CropCategory,
@@ -1329,6 +1330,8 @@ export const AddRecordPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <RecordMaintainerCard />
 
       <ConfirmDialog
         open={!!deleteTarget}

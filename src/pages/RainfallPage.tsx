@@ -20,6 +20,7 @@ import {
   aggregateWeeklyRainfall,
 } from '../utils/aggregations';
 import {ConfirmDialog} from '../components/CommonUI';
+import {RainfallAiSearchPanel} from '../components/RainfallAiSearchPanel';
 import type {RainfallRecord, RainfallSource} from '../types/models';
 
 export const RainfallPage: React.FC = () => {
@@ -155,6 +156,16 @@ export const RainfallPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Rainfall AI + Google Search + Live Open-Meteo Weather Panel */}
+      <RainfallAiSearchPanel
+        rainfallRecords={rainfallRecords}
+        activeVillageName={
+          villageFilter !== 'all'
+            ? villagesMap.get(villageFilter)?.name ?? 'Tapan Block'
+            : 'Tapan Block'
+        }
+      />
 
       {/* Filters */}
       <div className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#16221D] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">

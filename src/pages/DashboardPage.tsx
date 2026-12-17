@@ -37,7 +37,13 @@ import {
   SOIL_CONDITIONS_ORDER,
 } from '../utils/aggregations';
 import {HeavyRainfallWarningBanner} from '../components/HeavyRainfallWarningBanner';
+import {CropWaterStressBanner} from '../components/CropWaterStressBanner';
 import {CropYieldPredictorCard} from '../components/CropYieldPredictorCard';
+import {VillageFieldMap} from '../components/VillageFieldMap';
+import {WeatherForecastCard} from '../components/WeatherForecastCard';
+import {DashboardVisualOverview} from '../components/DashboardVisualOverview';
+import {RecordMaintainerCard} from '../components/RecordMaintainerCard';
+import {calculateCropWaterStress} from '../utils/waterStress';
 
 const SOIL_COLORS: Record<string, string> = {
   dry: '#D97706',
@@ -49,7 +55,7 @@ const SOIL_COLORS: Record<string, string> = {
 };
 
 export const DashboardPage: React.FC = () => {
-  const {t, lang, rainfallUnit, theme, notify} = useApp();
+  const {t, lang, rainfallUnit, theme, notify, showSampleData} = useApp();
   const {
     loading,
     villages,
@@ -128,6 +134,12 @@ export const DashboardPage: React.FC = () => {
   const rainfallWarningReport = useMemo(
     () => calculateHeavyRainfallWarnings(filteredRain, filteredSoil, villagesMap),
     [filteredRain, filteredSoil, villagesMap]
+  );
+
+  const waterStressReport = useMemo(
+    () =>
+      calculateCropWaterStress(filteredRain, filteredSoil, filteredCrops, fields, villagesMap),
+    [filteredRain, filteredSoil, filteredCrops, fields, villagesMap]
   );
 
   const soilDistData = useMemo(() => {
@@ -254,34 +266,25 @@ export const DashboardPage: React.FC = () => {
 
   if (isEmptyOverall) {
     return (
-      <div className="max-w-2xl mx-auto my-8 rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-8 sm:p-10 text-center space-y-5">
-        <div className="w-14 h-14 mx-auto rounded-2xl bg-[#E0F2FE] dark:bg-[#0C2D42] text-[#0284C7] dark:text-[#38BDF8] flex items-center justify-center">
-          <CloudRain className="w-7 h-7" />
-        </div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1B2A22] dark:text-[#F6F2E7]">
-          {t.dashboard.emptyTitle}
-        </h1>
-        <p className="text-sm sm:text-base text-[#4E6056] dark:text-[#A3B5AC] leading-relaxed">
-          {t.dashboard.emptyDesc}
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-          <Link
-            to="/add"
-            className="inline-flex items-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-semibold transition-colors whitespace-nowrap"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>{t.dashboard.addFirstRecord}</span>
-          </Link>
-          <button
-            type="button"
-            onClick={handleLoadSample}
-            disabled={seeding}
-            className="inline-flex items-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl border border-[#D49B1A]/60 bg-[#FAF3DE] dark:bg-[#24332C] hover:bg-[#F5E6BE] dark:hover:bg-[#2E4139] text-[#1B2A22] dark:text-[#F6F2E7] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
-          >
-            <Database className="w-4 h-4 text-[#B47B09] dark:text-[#F0B93E]" />
-            <span>{seeding ? t.common.loading : t.dashboard.loadDemoData}</span>
-          </button>
-        </div>
+      <div className="space-y-4 sm:space-y-5">
+        <DashboardVisualOverview
+          isPreviewOnly
+          rainfallRecords={[]}
+          cropRecords={[]}
+          fieldObservations={[]}
+          villagesMap={villagesMap}
+          fieldsMap={fieldsMap}
+          representedVillageCount={0}
+          lastObservationDate=""
+          onLoadSample={handleLoadSample}
+          seeding={seeding}
+        />
+
+        <WeatherForecastCard
+          rainfallRecords={[]}
+          fieldObservations={[]}
+          villages={villages}
+        />
       </div>
     );
   }
@@ -291,78 +294,98 @@ export const DashboardPage: React.FC = () => {
       label: t.dashboard.totalRainfall,
       value: formatRainfallValue(totalMm, rainfallUnit, lang),
       icon: CloudRain,
-      tone: 'text-[#0284C7] dark:text-[#38BDF8]',
+      grad: 'from-[#0284C7] to-[#38BDF8]',
+      tint: 'from-[#F0F9FF]/80 to-[#FFFFFF] dark:from-[#0C2636] dark:to-[#16221D]',
     },
     {
       label: t.dashboard.rainfallEntries,
       value: String(filteredRain.length),
       icon: Database,
-      tone: 'text-[#0369A1] dark:text-[#7DD3FC]',
+      grad: 'from-[#0D9488] to-[#2DD4BF]',
+      tint: 'from-[#F0FDFA]/80 to-[#FFFFFF] dark:from-[#0E2925] dark:to-[#16221D]',
     },
     {
       label: t.dashboard.cropRecords,
       value: String(filteredCrops.length),
       icon: Sprout,
-      tone: 'text-[#1E6B45] dark:text-[#4ADE80]',
+      grad: 'from-[#16A34A] to-[#4ADE80]',
+      tint: 'from-[#F0FDF4]/80 to-[#FFFFFF] dark:from-[#10291B] dark:to-[#16221D]',
     },
     {
       label: t.dashboard.fieldObservations,
       value: String(filteredSoil.length),
       icon: Layers,
-      tone: 'text-[#B47B09] dark:text-[#F0B93E]',
+      grad: 'from-[#D97706] to-[#FBBF24]',
+      tint: 'from-[#FFFBEB]/80 to-[#FFFFFF] dark:from-[#29200C] dark:to-[#16221D]',
     },
     {
       label: t.dashboard.villagesRepresented,
       value: String(representedVillageCount),
       icon: MapPin,
-      tone: 'text-[#0284C7] dark:text-[#38BDF8]',
+      grad: 'from-[#4F46E5] to-[#818CF8]',
+      tint: 'from-[#EEF2FF]/80 to-[#FFFFFF] dark:from-[#1A1C36] dark:to-[#16221D]',
     },
     {
       label: t.dashboard.lastObservation,
       value: lastObservationDate ? formatLocalizedDate(lastObservationDate, lang) : t.dashboard.noObservationsYet,
       icon: Calendar,
-      tone: 'text-[#B47B09] dark:text-[#F0B93E]',
+      grad: 'from-[#E11D48] to-[#FB7185]',
+      tint: 'from-[#FFF1F2]/80 to-[#FFFFFF] dark:from-[#2D141C] dark:to-[#16221D]',
     },
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 sm:space-y-5">
+      {/* Sample Mode Visual Dashboard Showcase (matches JolChhobi Visual Design) */}
+      {showSampleData && (
+        <DashboardVisualOverview
+          isPreviewOnly={false}
+          rainfallRecords={filteredRain}
+          cropRecords={filteredCrops}
+          fieldObservations={filteredSoil}
+          villagesMap={villagesMap}
+          fieldsMap={fieldsMap}
+          representedVillageCount={representedVillageCount}
+          lastObservationDate={lastObservationDate}
+        />
+      )}
+
       {/* Header & Quick Actions */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1B2A22] dark:text-[#F6F2E7]">
+          <h1 className="font-display text-xl sm:text-2xl font-bold text-[#1B2A22] dark:text-[#F6F2E7]">
             {t.dashboard.title}
           </h1>
-          <p className="text-sm text-[#4E6056] dark:text-[#A3B5AC] mt-1">{t.dashboard.subtitle}</p>
+          <p className="text-xs sm:text-sm font-light text-[#4E6056] dark:text-[#A3B5AC] mt-0.5">{t.dashboard.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/add?tab=rainfall"
-            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className="min-h-[40px] px-3.5 py-2 rounded-2xl bg-gradient-to-r from-[#0284C7] to-[#0D9488] hover:from-[#0369A1] hover:to-[#0F766E] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shadow-xs"
           >
             <CloudRain className="w-3.5 h-3.5" />
             <span>{t.dashboard.logRainfall}</span>
           </Link>
           <Link
             to="/add?tab=crop"
-            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] hover:bg-[#FAF3DE] dark:hover:bg-[#1D2C26] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className="min-h-[40px] px-3.5 py-2 rounded-2xl border border-[#BBF7D0] dark:border-[#1E4732] bg-[#F0FDF4] dark:bg-[#12291E] hover:bg-[#DCFCE7] text-[#15803D] dark:text-[#4ADE80] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
-            <Sprout className="w-3.5 h-3.5 text-[#1E6B45] dark:text-[#4ADE80]" />
+            <Sprout className="w-3.5 h-3.5" />
             <span>{t.dashboard.logCrop}</span>
           </Link>
           <Link
             to="/add?tab=soil"
-            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] hover:bg-[#FAF3DE] dark:hover:bg-[#1D2C26] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className="min-h-[40px] px-3.5 py-2 rounded-2xl border border-[#FDE68A] dark:border-[#4D3B12] bg-[#FFFBEB] dark:bg-[#29200C] hover:bg-[#FEF3C7] text-[#B45309] dark:text-[#FBBF24] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
-            <Layers className="w-3.5 h-3.5 text-[#B47B09] dark:text-[#F0B93E]" />
+            <Layers className="w-3.5 h-3.5" />
             <span>{t.dashboard.logSoil}</span>
           </Link>
         </div>
       </div>
 
       {/* Filters Bar */}
-      <div className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#16221D] p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-end">
+      <div className="rounded-[20px] border border-[#E5DCC4]/85 dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#16221D] p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-end">
         <div>
           <label className="block text-xs font-medium text-[#4E6056] dark:text-[#A3B5AC] mb-1">
             {t.common.village}
@@ -427,31 +450,46 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Real-Time Crop Water-Stress Indicator & Warning Banner */}
+      <CropWaterStressBanner report={waterStressReport} />
+
       {/* Dynamic Heavy Rainfall Warning Banner (Computed from Recent Diary Entries) */}
       <HeavyRainfallWarningBanner report={rainfallWarningReport} />
 
-      {/* 6 Dynamic Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+      {/* 6 Dynamic iOS-Style Colourful Summary Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
         {kpiCards.map((card) => {
           const Icon = card.icon;
           return (
             <div
               key={card.label}
-              className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-4 flex flex-col justify-between space-y-2"
+              className={`rounded-[20px] border border-[#E5DCC4]/85 dark:border-[#2A3D35] bg-gradient-to-b ${card.tint} p-3.5 sm:p-4 flex flex-col justify-between space-y-2.5 shadow-[0_2px_10px_rgba(27,42,34,0.03)]`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-[#4E6056] dark:text-[#A3B5AC] leading-tight">
+                <span className="text-[11px] font-medium text-[#4E6056] dark:text-[#A3B5AC] leading-tight">
                   {card.label}
                 </span>
-                <Icon className={`w-4 h-4 shrink-0 ${card.tone}`} />
+                <div
+                  className={`w-7 h-7 rounded-xl bg-gradient-to-br ${card.grad} text-white flex items-center justify-center shrink-0`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                </div>
               </div>
-              <div className="font-mono-num text-lg sm:text-xl font-bold text-[#1B2A22] dark:text-[#F6F2E7] truncate">
+              <div className="font-mono-num text-base sm:text-xl font-bold text-[#1B2A22] dark:text-[#F6F2E7] truncate">
                 {card.value}
               </div>
             </div>
           );
         })}
       </div>
+
+      {/* 7-Day Village Rainfall & Temperature Forecast Widget (Gemini + Weather Intelligence) */}
+      <WeatherForecastCard
+        rainfallRecords={filteredRain}
+        fieldObservations={filteredSoil}
+        villages={villages}
+        villageName={selectedVillage !== 'all' ? villagesMap.get(selectedVillage)?.name : undefined}
+      />
 
       {/* Compact Crop Yield Prediction Summary */}
       <CropYieldPredictorCard
@@ -461,6 +499,17 @@ export const DashboardPage: React.FC = () => {
         fields={fields}
         villagesMap={villagesMap}
         variant="compact"
+      />
+
+      {/* Interactive Tapan Block Village Water-Stress & Rainfall Google Map */}
+      <VillageFieldMap
+        villages={villages}
+        rainfallRecords={rainfallRecords}
+        fieldObservations={fieldObservations}
+        cropRecords={cropRecords}
+        waterStressReport={waterStressReport}
+        selectedVillageId={selectedVillage !== 'all' ? selectedVillage : undefined}
+        onSelectVillage={(vId) => setSelectedVillage(vId)}
       />
 
       {/* Charts Grid A, B, C — Daily, Weekly, Monthly Rainfall */}
@@ -682,6 +731,8 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
       </div>
+      {/* SHA-256 Tamper-Evident Record Maintainer & Plausibility Auditor */}
+      <RecordMaintainerCard />
     </div>
   );
 };

@@ -1,16 +1,28 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   AlertTriangle,
+  Award,
+  CloudRain,
   Database,
   Download,
+  Droplets,
   FileSpreadsheet,
   FileText,
+  Fingerprint,
+  Sprout,
   Upload,
 } from 'lucide-react';
 import {useApp} from '../context/AppContext';
 import {useAgriculturalData} from '../hooks/useAgriculturalData';
 import {formatLocalizedDate} from '../i18n';
-import {generateFieldPdfReport} from '../services/pdfService';
+import {
+  generateFieldPdfReport,
+  generateIntegrityCertificatePdf,
+  generateKaggleBenchmarkPdf,
+  generateMonsoonAuditPdf,
+  generateProjectClarityPdf,
+  generateWaterStressActionPdf,
+} from '../services/pdfService';
 import {
   exportDatabaseToJson,
   exportRowsToCsv,
@@ -18,11 +30,21 @@ import {
   validateBackupFile,
   type BackupValidationResult,
 } from '../services/backupService';
+import {
+  KAGGLE_CROP_BENCHMARKS,
+  scoreBenchmarkSuitability,
+} from '../data/kaggleCropBenchmarks';
+import {calculateCropWaterStress} from '../utils/waterStress';
+import {
+  computeRecordIntegrityReport,
+  type RecordIntegrityReport,
+} from '../utils/recordIntegrity';
 
 type ReportScope = 'daily' | 'weekly' | 'monthly' | 'seasonal' | 'field';
 
 export const ReportsPage: React.FC = () => {
   const {t, lang, lastBackupAt, showSampleData, notify} = useApp();
+  const isBn = lang === 'bn';
   const {
     villages,
     fields,
@@ -42,6 +64,40 @@ export const ReportsPage: React.FC = () => {
 
   const [importReview, setImportReview] = useState<BackupValidationResult | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const [integrity, setIntegrity] = useState<RecordIntegrityReport | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void computeRecordIntegrityReport(
+      rainfallRecords,
+      cropRecords,
+      fieldObservations,
+      villagesMap,
+      fieldsMap
+    ).then((res) => {
+      if (active) setIntegrity(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [rainfallRecords, cropRecords, fieldObservations, villagesMap, fieldsMap]);
+
+  const waterStressReport = useMemo(
+    () =>
+      calculateCropWaterStress(
+        rainfallRecords,
+        fieldObservations,
+        cropRecords,
+        fields,
+        villagesMap
+      ),
+    [rainfallRecords, fieldObservations, cropRecords, fields, villagesMap]
+  );
+
+  const totalRainMm = useMemo(
+    () => rainfallRecords.reduce((sum, r) => sum + r.amountMm, 0),
+    [rainfallRecords]
+  );
 
   const scopedData = useMemo(() => {
     const filterByVillageAndField = (vId: string, fId?: string) => {
@@ -100,6 +156,85 @@ export const ReportsPage: React.FC = () => {
       notify(t.common.errorGeneric, 'error');
     } finally {
       setGeneratingPdf(false);
+    }
+  };
+
+  const handleSpecialPdf = (
+    kind: 'executive' | 'monsoon' | 'kaggle' | 'waterstress' | 'integrity'
+  ) => {
+    try {
+      let filename = '';
+      if (kind === 'executive') {
+        filename = generateProjectClarityPdf({
+          villagesCount: villages.length,
+          fieldsCount: fields.length,
+          rainfallCount: rainfallRecords.length,
+          totalRainfallMm: totalRainMm,
+          cropCount: cropRecords.length,
+          soilCount: fieldObservations.length,
+          rootSealHash: integrity?.rootSealHash ?? 'JCH-INIT',
+          completenessScore: integrity?.completenessScore ?? 100,
+        });
+      } else if (kind === 'monsoon') {
+        filename = generateMonsoonAuditPdf({rainfallRecords, villagesMap});
+      } else if (kind === 'kaggle') {
+        const recent14dMm = rainfallRecords
+          .slice(0, 14)
+          .reduce((acc, r) => acc + r.amountMm, 0);
+        const latestSoil = fieldObservations[0]?.soilCondition;
+        filename = generateKaggleBenchmarkPdf({
+          benchmarks: KAGGLE_CROP_BENCHMARKS.map((b) => {
+            const loggedPlots = cropRecords.filter((c) => c.category === b.category).length;
+            const suit = scoreBenchmarkSuitability(b, recent14dMm, latestSoil, loggedPlots);
+            return {
+              cropNameEn: b.cropNameEn,
+              variety: b.variety,
+              seasonEn: b.seasonEn,
+              npk: `${b.nitrogenKgHa}:${b.phosphorusKgHa}:${b.potassiumKgHa}`,
+              rainBand: `${b.optimalSeasonRainMm[0]}-${b.optimalSeasonRainMm[1]}mm`,
+              yieldBand: `${b.expectedYieldQHa[0]}-${b.expectedYieldQHa[1]} q/ha`,
+              suitabilityScore: suit.score,
+              loggedPlots,
+            };
+          }),
+        });
+      } else if (kind === 'waterstress') {
+        filename = generateWaterStressActionPdf({
+          overallScore: waterStressReport.overallScore,
+          status: waterStressReport.status,
+          advisoryEn: waterStressReport.advisoryEn,
+          plots: waterStressReport.plotAssessments.map((p) => ({
+            fieldCode: p.fieldCode,
+            villageName: p.villageName,
+            stressScore: p.stressScore,
+            direction: p.direction,
+            recent14dMm: p.recent14dMm,
+            actionEn: p.actionEn,
+          })),
+        });
+      } else {
+        filename = generateIntegrityCertificatePdf({
+          rootSealHash: integrity?.rootSealHash ?? 'JCH-EMPTY',
+          chainedCount: integrity?.chainedCount ?? 0,
+          completenessScore: integrity?.completenessScore ?? 100,
+          plausibilityScore: integrity?.plausibilityScore ?? 100,
+          gaugeReliabilityPct: integrity?.gaugeReliabilityPct ?? 100,
+          recentBlocks: (integrity?.recentBlocks ?? []).map((b) => ({
+            seq: b.seq,
+            date: b.date,
+            summary: b.summary,
+            prevHash: b.prevHash,
+            blockHash: b.blockHash,
+          })),
+          findings: (integrity?.findings ?? []).map((f) => ({
+            titleEn: f.titleEn,
+            detailEn: f.detailEn,
+          })),
+        });
+      }
+      notify(`${filename} downloaded.`);
+    } catch {
+      notify(t.common.errorGeneric, 'error');
     }
   };
 
@@ -211,8 +346,66 @@ export const ReportsPage: React.FC = () => {
     }
   };
 
+  const clarityCards = [
+    {
+      key: 'executive' as const,
+      icon: Award,
+      grad: 'from-[#146B3A] to-[#46A535]',
+      title: isBn ? 'প্রকল্প স্পষ্টতা ও বিচারক ডসিয়ার' : 'Executive Project Clarity Dossier',
+      desc: isBn
+        ? 'সমস্যা, অফলাইন-ফার্স্ট আর্কিটেকচার, Kaggle ডেটা এবং SHA-256 প্রযুক্তির সম্পূর্ণ বিবরণ।'
+        : 'Full project blueprint for judges: rural problem, offline-first IndexedDB + Firebase + 3D + Kaggle + SHA-256 architecture.',
+      metricLabel: isBn ? 'মোট নথিভুক্ত পর্যবেক্ষণ' : 'Total Logged Telemetry',
+      metricVal: `${rainfallRecords.length + cropRecords.length + fieldObservations.length} logs`,
+    },
+    {
+      key: 'monsoon' as const,
+      icon: CloudRain,
+      grad: 'from-[#0284C7] to-[#38BDF8]',
+      title: isBn ? 'বর্ষা ও বৃষ্টিমাপক নির্ভরযোগ্যতা অডিট' : 'Monsoon & Rain-Gauge Audit Report',
+      desc: isBn
+        ? 'গ্রাম-ভিত্তিক মোট বৃষ্টিপাত এবং যন্ত্র-মাপিত বনাম অনুমানকৃত ডেটার তুলনামূলক অডিট।'
+        : 'Village-by-village rainfall totals, daily peak intensity, and gauge-measured vs farmer-estimated source reliability split.',
+      metricLabel: isBn ? 'সঞ্চিত বৃষ্টিপাত' : 'Cumulative Rainfall',
+      metricVal: `${totalRainMm.toFixed(1)} mm`,
+    },
+    {
+      key: 'kaggle' as const,
+      icon: Sprout,
+      grad: 'from-[#16A34A] to-[#2DD4BF]',
+      title: isBn ? 'Kaggle ফসল বেঞ্চমার্ক ও ফলন বিশ্লেষণ' : 'Kaggle Crop Benchmark & Yield Matrix',
+      desc: isBn
+        ? 'পশ্চিমবঙ্গের ৮টি প্রধান ফসলের NPK, pH, বৃষ্টিপাত এবং আপনার জমির উপযোগিতার তুলনা।'
+        : '8 Kaggle West Bengal reference crops scored against live diary moisture with NPK, pH, and expected yield (q/ha).',
+      metricLabel: isBn ? 'বেঞ্চমার্ক ফসল' : 'Kaggle Varieties',
+      metricVal: `${KAGGLE_CROP_BENCHMARKS.length} crops`,
+    },
+    {
+      key: 'waterstress' as const,
+      icon: Droplets,
+      grad: 'from-[#D97706] to-[#FBBF24]',
+      title: isBn ? 'জমির জল-চাপ ও সেচ কর্মপরিকল্পনা' : 'Plot Water-Stress & Irrigation Plan',
+      desc: isBn
+        ? 'প্রতিটি প্লটের খরা ও জলাবদ্ধতা সূচক (০-১০০) এবং করণীয় সেচ বা নিকাশি তালিকা।'
+        : 'Plot-level 0–100 water-stress index separating deficit vs excess rainfall with actionable drainage/irrigation guidance.',
+      metricLabel: isBn ? 'ব্লক চাপ সূচক' : 'Block Stress Index',
+      metricVal: `${waterStressReport.overallScore}/100`,
+    },
+    {
+      key: 'integrity' as const,
+      icon: Fingerprint,
+      grad: 'from-[#4F46E5] to-[#0284C7]',
+      title: isBn ? 'SHA-256 ডেটা অখণ্ডতা ও অডিট শংসাপত্র' : 'SHA-256 Integrity Audit Certificate',
+      desc: isBn
+        ? 'ক্রিপ্টোগ্রাফিক রুট সিল হ্যাশ, ব্লক চেইন এবং ভৌত অসঙ্গতি পরীক্ষার অফিশিয়াল সনদ।'
+        : 'Tamper-evident ledger certificate listing SHA-256 root seal, recent block hashes, and plausibility checks.',
+      metricLabel: isBn ? 'রুট সিল আইডি' : 'Ledger Root Seal',
+      metricVal: integrity?.rootSealHash ?? 'JCH-COMPUTING',
+    },
+  ];
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1B2A22] dark:text-[#F6F2E7]">
           {t.reports.title}
@@ -220,8 +413,73 @@ export const ReportsPage: React.FC = () => {
         <p className="text-sm text-[#4E6056] dark:text-[#A3B5AC] mt-1">{t.reports.subtitle}</p>
       </div>
 
-      {/* PDF Report Generator */}
-      <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-6 space-y-5">
+      {/* 5 Uncollapsed Project-Clarifying & Judge-Ready PDF Reports */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#103824] dark:text-[#F6F2E7]">
+              {isBn
+                ? 'প্রকল্প স্পষ্টতা ও বিচারক-প্রস্তুত প্রতিবেদন সমূহ'
+                : 'Project Clarity & Judge-Ready Reports Suite'}
+            </h2>
+            <p className="text-xs sm:text-sm text-[#4E6056] dark:text-[#A3B5AC]">
+              {isBn
+                ? 'কৃষি বৈজ্ঞানিক স্বচ্ছতা, Kaggle বিশ্লেষণ ও ক্রিপ্টোগ্রাফিক ডেটা প্রমাণের জন্য তাৎক্ষণিক PDF ডাউনলোড করুন।'
+                : 'Five specialized clarity reports illuminating engineering rigor, Kaggle benchmarks, rainfall audits, water stress, and SHA-256 integrity.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {clarityCards.map((card) => {
+            const Icon = card.icon;
+            return (
+              <div
+                key={card.key}
+                className="rounded-2xl border border-[#DCECE0] dark:border-[#243D30] bg-white dark:bg-[#16221D] p-5 flex flex-col justify-between space-y-4 shadow-xs"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-10 h-10 rounded-xl bg-gradient-to-br ${card.grad} text-white flex items-center justify-center shrink-0 shadow-xs`}
+                    >
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <h3 className="font-display text-base font-bold text-[#103824] dark:text-white leading-snug">
+                      {card.title}
+                    </h3>
+                  </div>
+                  <p className="text-xs text-[#4E6056] dark:text-[#A3B5AC] leading-relaxed">
+                    {card.desc}
+                  </p>
+                </div>
+
+                <div className="pt-3 border-t border-[#E6F1E9] dark:border-[#24352E] flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[10.5px] text-[#4E6056] dark:text-[#A3B5AC]">
+                      {card.metricLabel}
+                    </div>
+                    <div className="font-mono-num text-xs sm:text-sm font-bold text-[#103824] dark:text-white truncate">
+                      {card.metricVal}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSpecialPdf(card.key)}
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-[#0E4D2F] hover:bg-[#0A3A23] dark:bg-[#1E6B45] dark:hover:bg-[#14532D] text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{isBn ? 'PDF ডাউনলোড' : 'Download PDF'}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Report #6: Custom Scoped Field Diary PDF Report Generator */}
+      <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 sm:p-6 space-y-5">
         <div className="flex items-center gap-2.5">
           <FileText className="w-5 h-5 text-[#0284C7] dark:text-[#38BDF8]" />
           <h2 className="font-display text-xl font-semibold">{t.reports.reportConfig}</h2>
@@ -331,7 +589,7 @@ export const ReportsPage: React.FC = () => {
       </section>
 
       {/* CSV Exports */}
-      <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-6 space-y-4">
+      <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2.5">
           <FileSpreadsheet className="w-5 h-5 text-[#1E6B45] dark:text-[#4ADE80]" />
           <h2 className="font-display text-xl font-semibold">{t.reports.csvExports}</h2>
@@ -364,7 +622,7 @@ export const ReportsPage: React.FC = () => {
       </section>
 
       {/* JSON Backup & Restore */}
-      <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-6 space-y-5">
+      <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 sm:p-6 space-y-5">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-2.5">
             <Database className="w-5 h-5 text-[#B47B09] dark:text-[#F0B93E]" />

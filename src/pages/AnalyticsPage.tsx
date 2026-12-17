@@ -27,6 +27,7 @@ import {
   SOIL_CONDITIONS_ORDER,
 } from '../utils/aggregations';
 import {CropYieldPredictorCard} from '../components/CropYieldPredictorCard';
+import {MonthlyRainfallTrendChart} from '../components/MonthlyRainfallTrendChart';
 
 const SOIL_BAR_COLORS: Record<string, string> = {
   dry: '#D97706',
@@ -238,6 +239,9 @@ export const AnalyticsPage: React.FC = () => {
           className="min-h-[42px] rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#1D2C26] px-3 text-sm"
         />
       </div>
+
+      {/* Dedicated Interactive Monthly Rainfall Trend Chart (Recharts) */}
+      <MonthlyRainfallTrendChart records={filteredRain} villagesMap={villagesMap} />
 
       {/* Crop Yield Prediction Model (Hybrid Agronomy & Weighted Regression on Local Logs) */}
       <CropYieldPredictorCard

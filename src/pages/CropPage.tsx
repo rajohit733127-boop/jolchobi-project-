@@ -6,12 +6,14 @@ import {useAgriculturalData} from '../hooks/useAgriculturalData';
 import {deleteCropRecord, saveCropRecord} from '../db/services';
 import {formatLocalizedDate} from '../i18n';
 import {ConfirmDialog} from '../components/CommonUI';
+import {KaggleCropMonitorPanel} from '../components/KaggleCropMonitorPanel';
 import {CROP_CONDITIONS_ORDER, GROWTH_STAGES_ORDER} from '../utils/aggregations';
 import type {CropCondition, CropRecord, GrowthStage} from '../types/models';
 
 export const CropPage: React.FC = () => {
   const {t, lang, notify} = useApp();
-  const {villages, villagesMap, fieldsMap, cropRecords} = useAgriculturalData();
+  const {villages, fields, villagesMap, fieldsMap, cropRecords, rainfallRecords, fieldObservations} =
+    useAgriculturalData();
 
   const [search, setSearch] = useState('');
   const [villageFilter, setVillageFilter] = useState('all');
@@ -85,6 +87,15 @@ export const CropPage: React.FC = () => {
         <ShieldAlert className="w-4 h-4 text-[#B47B09] dark:text-[#F0B93E] shrink-0 mt-0.5" />
         <span>{t.crops.disclaimer}</span>
       </div>
+
+      {/* Kaggle Crop Monitor Benchmark Database */}
+      <KaggleCropMonitorPanel
+        cropRecords={cropRecords}
+        rainfallRecords={rainfallRecords}
+        fieldObservations={fieldObservations}
+        villages={villages}
+        fields={fields}
+      />
 
       {/* Filters */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

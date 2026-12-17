@@ -3,8 +3,6 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  ChevronDown,
-  ChevronUp,
   CloudDrizzle,
   CloudRain,
   Database,
@@ -39,18 +37,15 @@ const CAMERA_PRESETS: Record<
   horizon: {pos: [-2.6, 2.55, 5.2], target: [-2.4, 1.55, -8.8]},
 };
 
-function detectSoftwareWebGL(): boolean {
+function isSoftwareRenderer(gl: WebGLRenderingContext | WebGL2RenderingContext | null): boolean {
+  if (!gl) return true;
   try {
-    const probeCanvas = document.createElement('canvas');
-    const gl = probeCanvas.getContext('webgl2');
-    if (!gl) return true;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) || '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -133,7 +128,6 @@ export const HeroFieldScene: React.FC = () => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [weather, setWeather] = useState<WeatherMode>('live');
   const [preset, setPreset] = useState<CameraPreset>('overview');
-  const [dockOpen, setDockOpen] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
 
@@ -218,25 +212,34 @@ export const HeroFieldScene: React.FC = () => {
     const container = mountRef.current;
     if (!container) return;
 
-    const isSoftwareGl = detectSoftwareWebGL();
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        antialias: true,
         alpha: false,
         powerPreference: 'high-performance',
       });
     } catch {
-      setWebglFailed(true);
-      return;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: false,
+          alpha: false,
+        });
+      } catch {
+        setWebglFailed(true);
+        return;
+      }
     }
+
+    const isSoftwareGl = isSoftwareRenderer(renderer.getContext());
+    setWebglFailed(false);
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = themeRef.current === 'dark' ? 0.92 : 1.06;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 1.5));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
 
     // Cached static shadow map: render once for crisp shadows with zero per-frame shadow overhead
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -282,11 +285,14 @@ export const HeroFieldScene: React.FC = () => {
     controls.maxPolarAngle = Math.PI * 0.488;
     controls.update();
 
+    let isUserInteracting = false;
     const onControlStart = () => {
       isTransitioningCamRef.current = false;
+      isUserInteracting = true;
       renderer.domElement.style.cursor = 'grabbing';
     };
     const onControlEnd = () => {
+      isUserInteracting = false;
       renderer.domElement.style.cursor = 'grab';
     };
     controls.addEventListener('start', onControlStart);
@@ -420,7 +426,7 @@ export const HeroFieldScene: React.FC = () => {
               ? 1.2
               : 1.85;
 
-      const damp = 1 - Math.exp(-3.0 * dt);
+      const damp = 1 - Math.exp(-3.4 * dt);
       curRain += (targetRain - curRain) * damp;
       curGaugeMm += (targetGaugeMm - curGaugeMm) * damp;
       curWaterY += (targetWaterY - curWaterY) * damp;
@@ -431,6 +437,11 @@ export const HeroFieldScene: React.FC = () => {
       curWind += (targetWind - curWind) * damp;
 
       elapsed += dt;
+
+      // Multi-harmonic natural Bengal field wind gusts
+      const gustEnvelope =
+        1.0 + Math.sin(elapsed * 0.48) * 0.24 + Math.sin(elapsed * 1.17 + 0.8) * 0.12;
+      const effectiveWind = Math.max(0.28, curWind * gustEnvelope);
 
       // Sync sky, atmosphere, lighting, and exposure smoothly
       if (isDark !== lastDarkState) {
@@ -448,13 +459,13 @@ export const HeroFieldScene: React.FC = () => {
       paddy.waterPlane.position.y = curWaterY;
 
       paddy.paddyUniforms.uTime.value = elapsed;
-      paddy.paddyUniforms.uWind.value = curWind;
+      paddy.paddyUniforms.uWind.value = effectiveWind;
       paddy.paddyUniforms.uCropScale.value = curCropScale;
       paddy.paddyUniforms.uMaturity.value = curMaturity;
       paddy.paddyUniforms.uStress.value = curStress;
 
       paddy.panicleUniforms.uTime.value = elapsed;
-      paddy.panicleUniforms.uWind.value = curWind;
+      paddy.panicleUniforms.uWind.value = effectiveWind;
       paddy.panicleUniforms.uCropScale.value = curCropScale;
       paddy.panicleMesh.visible = curMaturity > 0.28;
 
@@ -576,21 +587,43 @@ export const HeroFieldScene: React.FC = () => {
         eg.rightWing.rotation.z = flap;
       }
 
+      // Sunlit Paddy Butterflies hovering smoothly over rice tips (shelter when raining)
+      const showButterflies = curRain < 0.28 && !isDark;
+      for (let i = 0; i < paddy.butterflies.length; i++) {
+        const bf = paddy.butterflies[i];
+        bf.group.visible = showButterflies;
+        if (!showButterflies) continue;
+        const a = elapsed * bf.speed + bf.phase;
+        const nx = bf.centerX + Math.cos(a) * bf.orbitR + Math.sin(a * 2.1) * 0.22;
+        const nz = bf.centerZ + Math.sin(a * 0.85) * bf.orbitR * 0.8;
+        const ny = bf.baseY + Math.sin(elapsed * 2.3 + bf.phase) * 0.14;
+        const prevX = bf.group.position.x;
+        const prevZ = bf.group.position.z;
+        bf.group.position.set(nx, ny, nz);
+        bf.group.rotation.y = Math.atan2(nx - prevX, nz - prevZ);
+        const wingBeat = Math.sin(elapsed * 14.5 + bf.phase * 3.0) * 0.72;
+        bf.leftWing.rotation.z = -wingBeat;
+        bf.rightWing.rotation.z = wingBeat;
+      }
+
       // Floating sunlit golden-hour pollen / morning mist motes
       paddy.motesPoints.position.x = Math.sin(elapsed * 0.22) * 0.45;
       paddy.motesPoints.position.y = Math.cos(elapsed * 0.31) * 0.14;
 
-      // Smoothly transition camera when user clicks a preset button
+      // Smoothly transition camera when user clicks a preset button; otherwise subtle gentle cinema breathing
       if (isTransitioningCamRef.current) {
-        const camLerp = 1 - Math.exp(-5.0 * dt);
+        const camLerp = 1 - Math.exp(-5.5 * dt);
         camera.position.lerp(targetCamPosRef.current, camLerp);
         controls.target.lerp(targetLookAtRef.current, camLerp);
         if (
-          camera.position.distanceToSquared(targetCamPosRef.current) < 0.0005 &&
-          controls.target.distanceToSquared(targetLookAtRef.current) < 0.0005
+          camera.position.distanceToSquared(targetCamPosRef.current) < 0.0004 &&
+          controls.target.distanceToSquared(targetLookAtRef.current) < 0.0004
         ) {
           isTransitioningCamRef.current = false;
         }
+      } else if (!isUserInteracting && !isSoftwareGl) {
+        camera.position.x += Math.sin(elapsed * 0.32) * 0.00045;
+        camera.position.y += Math.cos(elapsed * 0.42) * 0.00025;
       }
 
       controls.update();
@@ -603,6 +636,7 @@ export const HeroFieldScene: React.FC = () => {
       frameId = 0;
     }
 
+    let smoothDt = 0.016;
     function startLoop() {
       if (disposed || isRunning || !isInViewport || !isTabVisible) return;
       isRunning = true;
@@ -616,11 +650,12 @@ export const HeroFieldScene: React.FC = () => {
         return;
       }
       const now = performance.now();
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
+      smoothDt = smoothDt * 0.75 + rawDt * 0.25;
 
       if (!prefersReducedMotion) {
-        step(dt);
+        step(smoothDt);
       } else {
         controls.update();
       }
@@ -707,8 +742,6 @@ export const HeroFieldScene: React.FC = () => {
           overview: 'মাঠের দৃশ্য',
           gauge: 'বৃষ্টিমাপক',
           horizon: 'গ্রাম ও আকাশ',
-          show: 'নিয়ন্ত্রণ',
-          hide: 'লুকান',
           expand: 'পূর্ণ স্ক্রিন',
           collapse: 'ছোট করুন',
           liveDbPrefix: 'লাইভ IndexedDB',
@@ -725,8 +758,6 @@ export const HeroFieldScene: React.FC = () => {
           overview: 'Field',
           gauge: 'Gauge',
           horizon: 'Horizon',
-          show: 'Controls',
-          hide: 'Hide',
           expand: 'Fullscreen',
           collapse: 'Exit Fullscreen',
           liveDbPrefix: 'Live IndexedDB',
@@ -867,82 +898,71 @@ export const HeroFieldScene: React.FC = () => {
         {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
       </button>
 
-      {/* Collapsible Compact Floating Bottom Control Dock */}
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center max-w-[96%] z-10">
-        <button
-          type="button"
-          onClick={() => setDockOpen((o) => !o)}
-          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-t-lg bg-[#FDFBF4]/95 dark:bg-[#131E19]/95 border border-b-0 border-[#E5DCC4] dark:border-[#2A3D35] text-[10px] font-semibold text-[#4E6056] dark:text-[#A3B5AC] hover:text-[#1B2A22] dark:hover:text-[#F6F2E7] cursor-pointer whitespace-nowrap"
-        >
-          {dockOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
-          <span>{dockOpen ? labels.hide : labels.show}</span>
-        </button>
-
-        {dockOpen && (
-          <div className="flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-[#FDFBF4]/95 dark:bg-[#131E19]/95 border border-[#E5DCC4] dark:border-[#2A3D35] shadow-md">
-            {/* Live DB + Weather Mode Switcher */}
-            <div className="inline-flex items-center gap-1">
-              {(
-                [
-                  {key: 'live', label: labels.live, icon: Database},
-                  {key: 'sun', label: labels.sun, icon: Sun},
-                  {key: 'shower', label: labels.shower, icon: CloudDrizzle},
-                  {key: 'downpour', label: labels.downpour, icon: CloudRain},
-                ] as const
-              ).map((item) => {
-                const Icon = item.icon;
-                const active = weather === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setWeather(item.key)}
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                      active
-                        ? item.key === 'live'
-                          ? 'bg-[#1E6B45] text-white'
-                          : 'bg-[#0284C7] text-white'
-                        : 'text-[#4E6056] dark:text-[#A3B5AC] hover:bg-[#F3EBD3] dark:hover:bg-[#1D2C26]'
-                    }`}
-                  >
-                    <Icon className="w-3 h-3 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <span className="h-4 w-px bg-[#E5DCC4] dark:bg-[#2A3D35] hidden sm:inline-block" aria-hidden="true" />
-
-            {/* Smooth Damped 3D Camera Presets */}
-            <div className="inline-flex items-center gap-1">
-              {(
-                [
-                  {key: 'overview', label: labels.overview},
-                  {key: 'gauge', label: labels.gauge},
-                  {key: 'horizon', label: labels.horizon},
-                ] as const
-              ).map((cam) => {
-                const active = preset === cam.key;
-                return (
-                  <button
-                    key={cam.key}
-                    type="button"
-                    onClick={() => handleSelectPreset(cam.key)}
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                      active
-                        ? 'bg-[#FAF3DE] dark:bg-[#24332C] text-[#B47B09] dark:text-[#F0B93E]'
-                        : 'text-[#4E6056] dark:text-[#A3B5AC] hover:bg-[#F3EBD3] dark:hover:bg-[#1D2C26]'
-                    }`}
-                  >
-                    <Eye className="w-3 h-3 shrink-0" />
-                    <span>{cam.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+      {/* Always-Visible Compact Floating Bottom Control Dock */}
+      <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex flex-col items-center w-[calc(100%-1rem)] sm:w-auto max-w-[96%] z-10">
+        <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-2xl bg-[#FDFBF4]/95 dark:bg-[#131E19]/95 border border-[#E5DCC4] dark:border-[#2A3D35] shadow-md">
+          {/* Live DB + Weather Mode Switcher */}
+          <div className="inline-flex flex-wrap justify-center items-center gap-1">
+            {(
+              [
+                {key: 'live', label: labels.live, icon: Database},
+                {key: 'sun', label: labels.sun, icon: Sun},
+                {key: 'shower', label: labels.shower, icon: CloudDrizzle},
+                {key: 'downpour', label: labels.downpour, icon: CloudRain},
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = weather === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setWeather(item.key)}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? item.key === 'live'
+                        ? 'bg-[#1E6B45] text-white'
+                        : 'bg-[#0284C7] text-white'
+                      : 'text-[#4E6056] dark:text-[#A3B5AC] hover:bg-[#F3EBD3] dark:hover:bg-[#1D2C26]'
+                  }`}
+                >
+                  <Icon className="w-3 h-3 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
           </div>
-        )}
+
+          <span className="h-4 w-px bg-[#E5DCC4] dark:bg-[#2A3D35] hidden sm:inline-block" aria-hidden="true" />
+
+          {/* Smooth Damped 3D Camera Presets */}
+          <div className="inline-flex items-center gap-1">
+            {(
+              [
+                {key: 'overview', label: labels.overview},
+                {key: 'gauge', label: labels.gauge},
+                {key: 'horizon', label: labels.horizon},
+              ] as const
+            ).map((cam) => {
+              const active = preset === cam.key;
+              return (
+                <button
+                  key={cam.key}
+                  type="button"
+                  onClick={() => handleSelectPreset(cam.key)}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[#FAF3DE] dark:bg-[#24332C] text-[#B47B09] dark:text-[#F0B93E]'
+                      : 'text-[#4E6056] dark:text-[#A3B5AC] hover:bg-[#F3EBD3] dark:hover:bg-[#1D2C26]'
+                  }`}
+                >
+                  <Eye className="w-3 h-3 shrink-0" />
+                  <span>{cam.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );

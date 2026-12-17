@@ -384,3 +384,410 @@ export function generateFieldPdfReport(input: PdfReportInput): string {
   doc.save(filename);
   return filename;
 }
+
+function createBrandedDoc(subtitleLabel: string): {
+  doc: jsPDF;
+  pageWidth: number;
+  pageHeight: number;
+  margin: number;
+  contentWidth: number;
+  y: number;
+  ensureSpace: (needed: number, currentY: number) => number;
+} {
+  const doc = new jsPDF({unit: 'mm', format: 'a4'});
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 15;
+  const contentWidth = pageWidth - margin * 2;
+
+  doc.setFillColor(253, 251, 244);
+  doc.rect(0, 0, pageWidth, 32, 'F');
+  doc.setDrawColor(20, 107, 58);
+  doc.setLineWidth(0.8);
+  doc.line(0, 32, pageWidth, 32);
+
+  doc.setTextColor(0, 115, 198);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(17);
+  doc.text('Jol', margin, 14);
+  doc.setTextColor(9, 69, 26);
+  doc.text('Chhobi', margin + 9, 14);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(78, 96, 86);
+  doc.text('Village Rainfall and Crop-Stress Diary | Tapan Block, Dakshin Dinajpur', margin, 20);
+  doc.text('SEVA First Innovation Program | Made by Rohit Roy, PM SHRI Jawahar Navodaya Vidyalaya', margin, 25.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(2, 132, 199);
+  doc.text(subtitleLabel.toUpperCase(), pageWidth - margin, 14, {align: 'right'});
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(78, 96, 86);
+  doc.text(`Generated: ${new Date().toISOString().slice(0, 10)}`, pageWidth - margin, 20, {align: 'right'});
+
+  const ensureSpace = (needed: number, currentY: number) => {
+    if (currentY + needed > pageHeight - 16) {
+      doc.addPage();
+      return 18;
+    }
+    return currentY;
+  };
+
+  return {doc, pageWidth, pageHeight, margin, contentWidth, y: 40, ensureSpace};
+}
+
+export function generateProjectClarityPdf(input: {
+  villagesCount: number;
+  fieldsCount: number;
+  rainfallCount: number;
+  totalRainfallMm: number;
+  cropCount: number;
+  soilCount: number;
+  rootSealHash: string;
+  completenessScore: number;
+}): string {
+  const ctx = createBrandedDoc('Executive Project Clarity Dossier');
+  const {doc, margin, contentWidth, ensureSpace} = ctx;
+  let y = ctx.y;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(16, 56, 36);
+  doc.text('JolChhobi — Project Clarity & Judge Evaluation Dossier', margin, y);
+  y += 7;
+
+  const sections: Array<{title: string; body: string}> = [
+    {
+      title: '1. Rural Problem & Innovation Focus',
+      body: 'Farmers and agricultural students in Tapan Block (Dakshin Dinajpur, West Bengal) often lack village-level rainfall records paired with soil moisture and visible crop-stress timelines. JolChhobi bridges this gap with a zero-barrier, offline-first bilingual (English + Bengali) diary built specifically for low-connectivity rural environments.',
+    },
+    {
+      title: '2. Full-Stack Offline-First & Cloud Architecture',
+      body: 'Local telemetry is persisted instantaneously in browser IndexedDB (Dexie.js across 9 stores) so logging works smoothly even without mobile internet. When online, JolChhobi connects to Firebase Authentication (Google + Email/Password) & Firestore, Open-Meteo real-time meteorology, Google Maps village pins, and Gemini Interactions API + Google Search Grounding.',
+    },
+    {
+      title: '3. Kaggle Agricultural Crop Benchmark Integration',
+      body: 'JolChhobi embeds calibrated NPK, temperature, pH, seasonal rainfall, and yield (q/ha) benchmarks from Kaggle Crop Recommendation & West Bengal Crop Yield datasets across 8 local varieties (Aman Swarna, Ranjit, Boro Shatabdi, Tossa Jute, Mustard Tori B-9, Wheat HD-2967, Maize, Vegetables).',
+    },
+    {
+      title: '4. Unique Tamper-Evident SHA-256 Record Maintainer',
+      body: `Every logged rainfall, crop, and soil observation is chained sequentially using Web Crypto SHA-256 hashing (Root Seal: ${input.rootSealHash}). A Multi-Signal Plausibility Auditor verifies cross-village rainfall spikes, soil-rain physical consistency, and enforces Missing != Zero completeness (${input.completenessScore}%).`,
+    },
+  ];
+
+  for (const s of sections) {
+    y = ensureSpace(26, y);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(2, 132, 199);
+    doc.text(s.title, margin, y);
+    y += 5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(40, 58, 48);
+    const lines = doc.splitTextToSize(s.body, contentWidth);
+    doc.text(lines, margin, y);
+    y += lines.length * 4.5 + 5;
+  }
+
+  y = ensureSpace(28, y);
+  doc.setFillColor(244, 250, 246);
+  doc.setDrawColor(198, 227, 204);
+  doc.roundedRect(margin, y, contentWidth, 22, 2, 2, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(16, 56, 36);
+  doc.text('Live Workspace Metrics Snapshot', margin + 4, y + 6.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.8);
+  doc.text(
+    `Villages: ${input.villagesCount}  |  Fields: ${input.fieldsCount}  |  Rainfall Logs: ${input.rainfallCount} (${input.totalRainfallMm.toFixed(1)} mm)  |  Crop Logs: ${input.cropCount}  |  Soil Logs: ${input.soilCount}`,
+    margin + 4,
+    y + 14.5
+  );
+
+  const filename = `jolchhobi-project-clarity-dossier-${new Date().toISOString().slice(0, 10)}.pdf`;
+  doc.save(filename);
+  return filename;
+}
+
+export function generateMonsoonAuditPdf(input: {
+  rainfallRecords: RainfallRecord[];
+  villagesMap: Map<string, Village>;
+}): string {
+  const ctx = createBrandedDoc('Monsoon & Rain-Gauge Audit');
+  const {doc, margin, contentWidth, ensureSpace} = ctx;
+  let y = ctx.y;
+
+  const totalMm = input.rainfallRecords.reduce((s, r) => s + r.amountMm, 0);
+  const gaugeCount = input.rainfallRecords.filter((r) => r.source === 'rain_gauge').length;
+  const estCount = input.rainfallRecords.filter((r) => r.source === 'farmer_estimated').length;
+  const repCount = input.rainfallRecords.filter((r) => r.source === 'reported_other').length;
+  const maxEntry = input.rainfallRecords.reduce((m, r) => Math.max(m, r.amountMm), 0);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13.5);
+  doc.setTextColor(16, 56, 36);
+  doc.text('Rainfall Source Reliability & Monsoon Audit Report', margin, y);
+  y += 7;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.2);
+  doc.setTextColor(60, 75, 66);
+  doc.text(
+    `Total Logged Rain: ${totalMm.toFixed(1)} mm  |  Entries: ${input.rainfallRecords.length}  |  Peak Daily: ${maxEntry.toFixed(1)} mm`,
+    margin,
+    y
+  );
+  y += 5.5;
+  doc.text(
+    `Verification Split — Rain Gauge Measured: ${gaugeCount}  |  Farmer Estimated: ${estCount}  |  Reported Other: ${repCount}`,
+    margin,
+    y
+  );
+  y += 8;
+
+  // Village breakdown table
+  const byVillage = new Map<string, {name: string; total: number; count: number; gauge: number}>();
+  for (const r of input.rainfallRecords) {
+    const vName = input.villagesMap.get(r.villageId)?.name ?? 'Unknown';
+    const cur = byVillage.get(r.villageId) ?? {name: vName, total: 0, count: 0, gauge: 0};
+    cur.total += r.amountMm;
+    cur.count += 1;
+    if (r.source === 'rain_gauge') cur.gauge += 1;
+    byVillage.set(r.villageId, cur);
+  }
+
+  doc.setFillColor(246, 240, 223);
+  doc.rect(margin, y, contentWidth, 7, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.text('Village', margin + 3, y + 4.8);
+  doc.text('Entries', margin + 75, y + 4.8);
+  doc.text('Gauge Verified', margin + 105, y + 4.8);
+  doc.text('Cumulative Rain', margin + 145, y + 4.8);
+  y += 7;
+
+  doc.setFont('helvetica', 'normal');
+  for (const row of byVillage.values()) {
+    y = ensureSpace(8, y);
+    doc.setTextColor(27, 42, 34);
+    doc.text(row.name, margin + 3, y + 4.8);
+    doc.text(String(row.count), margin + 75, y + 4.8);
+    doc.text(`${row.gauge}/${row.count}`, margin + 105, y + 4.8);
+    doc.text(`${row.total.toFixed(1)} mm`, margin + 145, y + 4.8);
+    doc.setDrawColor(235, 228, 210);
+    doc.line(margin, y + 6.8, margin + contentWidth, y + 6.8);
+    y += 6.8;
+  }
+
+  const filename = `jolchhobi-monsoon-audit-${new Date().toISOString().slice(0, 10)}.pdf`;
+  doc.save(filename);
+  return filename;
+}
+
+export function generateKaggleBenchmarkPdf(input: {
+  benchmarks: Array<{
+    cropNameEn: string;
+    variety: string;
+    seasonEn: string;
+    npk: string;
+    rainBand: string;
+    yieldBand: string;
+    suitabilityScore: number;
+    loggedPlots: number;
+  }>;
+}): string {
+  const ctx = createBrandedDoc('Kaggle Crop Benchmark Matrix');
+  const {doc, margin, contentWidth, ensureSpace} = ctx;
+  let y = ctx.y;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13.5);
+  doc.setTextColor(16, 56, 36);
+  doc.text('Kaggle Agricultural Crop Benchmark & Suitability Report', margin, y);
+  y += 6;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.8);
+  doc.setTextColor(78, 96, 86);
+  doc.text(
+    'Source: Kaggle Crop Recommendation + India West Bengal Crop Yield Reference calibrated to local IndexedDB observations.',
+    margin,
+    y
+  );
+  y += 8;
+
+  doc.setFillColor(246, 240, 223);
+  doc.rect(margin, y, contentWidth, 7, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(27, 42, 34);
+  doc.text('Crop & Variety', margin + 2, y + 4.8);
+  doc.text('NPK (kg/ha)', margin + 62, y + 4.8);
+  doc.text('Season Rain', margin + 96, y + 4.8);
+  doc.text('Ref Yield', margin + 128, y + 4.8);
+  doc.text('Fit / Plots', margin + 156, y + 4.8);
+  y += 7;
+
+  doc.setFont('helvetica', 'normal');
+  for (const row of input.benchmarks) {
+    y = ensureSpace(8, y);
+    doc.text(`${row.cropNameEn} (${row.variety})`.slice(0, 32), margin + 2, y + 4.8);
+    doc.text(row.npk, margin + 62, y + 4.8);
+    doc.text(row.rainBand, margin + 96, y + 4.8);
+    doc.text(row.yieldBand, margin + 128, y + 4.8);
+    doc.text(`${row.suitabilityScore}% (${row.loggedPlots})`, margin + 156, y + 4.8);
+    doc.setDrawColor(235, 228, 210);
+    doc.line(margin, y + 6.8, margin + contentWidth, y + 6.8);
+    y += 6.8;
+  }
+
+  const filename = `jolchhobi-kaggle-crop-benchmarks-${new Date().toISOString().slice(0, 10)}.pdf`;
+  doc.save(filename);
+  return filename;
+}
+
+export function generateWaterStressActionPdf(input: {
+  overallScore: number;
+  status: string;
+  advisoryEn: string;
+  plots: Array<{
+    fieldCode: string;
+    villageName: string;
+    stressScore: number;
+    direction: string;
+    recent14dMm: number;
+    actionEn: string;
+  }>;
+}): string {
+  const ctx = createBrandedDoc('Water-Stress & Irrigation Action Plan');
+  const {doc, margin, contentWidth, ensureSpace} = ctx;
+  let y = ctx.y;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13.5);
+  doc.setTextColor(16, 56, 36);
+  doc.text('Plot-Level Crop Water-Stress & Drainage Action Plan', margin, y);
+  y += 6;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(60, 75, 66);
+  doc.text(
+    `Block Stress Index: ${input.overallScore}/100 (${input.status.toUpperCase()})`,
+    margin,
+    y
+  );
+  y += 5;
+  const advLines = doc.splitTextToSize(input.advisoryEn || 'Monitor soil moisture weekly.', contentWidth);
+  doc.text(advLines, margin, y);
+  y += advLines.length * 4.5 + 6;
+
+  for (const p of input.plots.slice(0, 18)) {
+    y = ensureSpace(16, y);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(2, 132, 199);
+    doc.text(
+      `${p.fieldCode} (${p.villageName}) — Stress ${p.stressScore}/100 · ${p.direction.toUpperCase()} · 14d Rain: ${p.recent14dMm} mm`,
+      margin,
+      y
+    );
+    y += 4.5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.3);
+    doc.setTextColor(55, 70, 62);
+    const actLines = doc.splitTextToSize(p.actionEn, contentWidth);
+    doc.text(actLines, margin, y);
+    y += actLines.length * 4 + 4;
+  }
+
+  const filename = `jolchhobi-water-stress-plan-${new Date().toISOString().slice(0, 10)}.pdf`;
+  doc.save(filename);
+  return filename;
+}
+
+export function generateIntegrityCertificatePdf(input: {
+  rootSealHash: string;
+  chainedCount: number;
+  completenessScore: number;
+  plausibilityScore: number;
+  gaugeReliabilityPct: number;
+  recentBlocks: Array<{seq: number; date: string; summary: string; prevHash: string; blockHash: string}>;
+  findings: Array<{titleEn: string; detailEn: string}>;
+}): string {
+  const ctx = createBrandedDoc('SHA-256 Record Integrity Certificate');
+  const {doc, margin, contentWidth, ensureSpace} = ctx;
+  let y = ctx.y;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(14, 77, 47);
+  doc.text('Tamper-Evident Field Observation Ledger Certificate', margin, y);
+  y += 7;
+
+  doc.setFillColor(236, 253, 243);
+  doc.setDrawColor(134, 239, 172);
+  doc.roundedRect(margin, y, contentWidth, 22, 2, 2, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(14, 77, 47);
+  doc.text(`Cryptographic SHA-256 Root Seal: ${input.rootSealHash}`, margin + 4, y + 7);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.text(
+    `Chained Blocks: ${input.chainedCount}  |  Plausibility: ${input.plausibilityScore}%  |  Completeness: ${input.completenessScore}%  |  Gauge Verified: ${input.gaugeReliabilityPct}%`,
+    margin + 4,
+    y + 15
+  );
+  y += 28;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(27, 42, 34);
+  doc.text('Latest Sealed SHA-256 Hash Chain Blocks', margin, y);
+  y += 5;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  for (const blk of input.recentBlocks) {
+    y = ensureSpace(13, y);
+    doc.setTextColor(27, 42, 34);
+    doc.text(`Block #${blk.seq} (${blk.date}) — ${blk.summary}`, margin, y);
+    y += 4;
+    doc.setTextColor(2, 132, 199);
+    doc.text(`Prev: ${blk.prevHash.slice(0, 20)}...   ->   Hash: ${blk.blockHash.slice(0, 28)}...`, margin, y);
+    y += 6;
+  }
+
+  y += 4;
+  y = ensureSpace(18, y);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(27, 42, 34);
+  doc.text('Multi-Signal Plausibility Audit Findings', margin, y);
+  y += 5;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.3);
+  if (input.findings.length === 0) {
+    doc.text('No physical or cross-village anomalies detected.', margin, y);
+  } else {
+    for (const f of input.findings) {
+      y = ensureSpace(12, y);
+      doc.setFont('helvetica', 'bold');
+      doc.text(`• ${f.titleEn}`, margin, y);
+      y += 4;
+      doc.setFont('helvetica', 'normal');
+      const lines = doc.splitTextToSize(f.detailEn, contentWidth - 4);
+      doc.text(lines, margin + 3, y);
+      y += lines.length * 4 + 3;
+    }
+  }
+
+  const filename = `jolchhobi-sha256-integrity-certificate-${new Date().toISOString().slice(0, 10)}.pdf`;
+  doc.save(filename);
+  return filename;
+}
+

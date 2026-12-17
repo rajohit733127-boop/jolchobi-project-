@@ -79,16 +79,92 @@ export function aggregateWeeklyRainfall(records: RainfallRecord[]) {
   return Array.from(map.values()).sort((a, b) => a.week.localeCompare(b.week));
 }
 
-export function aggregateMonthlyRainfall(records: RainfallRecord[]) {
-  const map = new Map<string, {month: string; totalMm: number; count: number}>();
+export interface MonthlyRainfallPoint {
+  month: string;
+  totalMm: number;
+  gaugeMm: number;
+  estimatedMm: number;
+  reportedMm: number;
+  count: number;
+  rainyDays: number;
+  maxDayMm: number;
+  avgPerEventMm: number;
+  movingAvgMm: number;
+  villagesCount: number;
+}
+
+export function aggregateMonthlyRainfall(records: RainfallRecord[]): MonthlyRainfallPoint[] {
+  const map = new Map<
+    string,
+    {
+      month: string;
+      totalMm: number;
+      gaugeMm: number;
+      estimatedMm: number;
+      reportedMm: number;
+      count: number;
+      perDay: Map<string, number>;
+      villages: Set<string>;
+    }
+  >();
+
   for (const r of records) {
     const key = r.date.slice(0, 7);
-    const cur = map.get(key) ?? {month: key, totalMm: 0, count: 0};
+    const cur = map.get(key) ?? {
+      month: key,
+      totalMm: 0,
+      gaugeMm: 0,
+      estimatedMm: 0,
+      reportedMm: 0,
+      count: 0,
+      perDay: new Map<string, number>(),
+      villages: new Set<string>(),
+    };
     cur.totalMm = Math.round((cur.totalMm + r.amountMm) * 10) / 10;
+    if (r.source === 'rain_gauge') cur.gaugeMm = Math.round((cur.gaugeMm + r.amountMm) * 10) / 10;
+    else if (r.source === 'farmer_estimated')
+      cur.estimatedMm = Math.round((cur.estimatedMm + r.amountMm) * 10) / 10;
+    else cur.reportedMm = Math.round((cur.reportedMm + r.amountMm) * 10) / 10;
     cur.count += 1;
+    cur.perDay.set(r.date, Math.round(((cur.perDay.get(r.date) ?? 0) + r.amountMm) * 10) / 10);
+    if (r.villageId) cur.villages.add(r.villageId);
     map.set(key, cur);
   }
-  return Array.from(map.values()).sort((a, b) => a.month.localeCompare(b.month));
+
+  const sorted = Array.from(map.values())
+    .sort((a, b) => a.month.localeCompare(b.month))
+    .map((m) => {
+      let rainyDays = 0;
+      let maxDayMm = 0;
+      for (const mm of m.perDay.values()) {
+        if (mm > 0) rainyDays += 1;
+        if (mm > maxDayMm) maxDayMm = mm;
+      }
+      const avgPerEventMm = m.count > 0 ? Math.round((m.totalMm / m.count) * 10) / 10 : 0;
+      return {
+        month: m.month,
+        totalMm: m.totalMm,
+        gaugeMm: m.gaugeMm,
+        estimatedMm: m.estimatedMm,
+        reportedMm: m.reportedMm,
+        count: m.count,
+        rainyDays,
+        maxDayMm: Math.round(maxDayMm * 10) / 10,
+        avgPerEventMm,
+        movingAvgMm: m.totalMm,
+        villagesCount: m.villages.size,
+      };
+    });
+
+  // 3-month trailing moving average for smooth trendline overlay
+  for (let i = 0; i < sorted.length; i++) {
+    const start = Math.max(0, i - 2);
+    let sum = 0;
+    for (let j = start; j <= i; j++) sum += sorted[j].totalMm;
+    sorted[i].movingAvgMm = Math.round((sum / (i - start + 1)) * 10) / 10;
+  }
+
+  return sorted;
 }
 
 export function getBengalAgriSeason(isoDate: string, lang: Language): string {
