@@ -19,7 +19,7 @@ export const ToastBanner: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto z-50 md:max-w-md flex items-center gap-3 rounded-xl border px-4 py-3 shadow-lg transition-opacity duration-150 ${toneClasses}`}
+      className={`fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto z-50 md:max-w-md flex items-center gap-3 rounded-2xl border backdrop-blur-xl px-4 py-3 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.2)] transition-all duration-200 ${toneClasses}`}
     >
       <Icon className="w-5 h-5 shrink-0" />
       <p className="text-sm font-medium flex-1">{toast.text}</p>
@@ -27,7 +27,7 @@ export const ToastBanner: React.FC = () => {
         type="button"
         onClick={dismissToast}
         aria-label="Dismiss"
-        className="p-1 rounded-lg opacity-70 hover:opacity-100 cursor-pointer"
+        className="p-1 rounded-full opacity-70 hover:opacity-100 cursor-pointer"
       >
         <X className="w-4 h-4" />
       </button>
@@ -59,15 +59,15 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-md rounded-2xl bg-[#FFFFFF] dark:bg-[#16221D] border border-[#E5DCC4] dark:border-[#2A3D35] p-6 shadow-xl">
-        <h3 className="font-display text-lg font-semibold text-[#1B2A22] dark:text-[#F6F2E7]">
+      <div className="w-full max-w-md rounded-[26px] bg-white/96 dark:bg-[#121E18]/96 backdrop-blur-2xl border border-black/[0.08] dark:border-white/[0.1] p-6 shadow-2xl">
+        <h3 className="font-display text-lg font-semibold text-[#102B1D] dark:text-[#F4F8F5]">
           {title}
         </h3>
-        <p className="mt-2 text-sm text-[#4E6056] dark:text-[#A3B5AC] leading-relaxed">{body}</p>
+        <p className="mt-2 text-sm text-[#51665B] dark:text-[#9CB1A6] leading-relaxed">{body}</p>
         <div className="mt-6 flex items-center justify-end gap-3">
           <button
             type="button"

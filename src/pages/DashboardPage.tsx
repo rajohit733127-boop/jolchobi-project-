@@ -385,15 +385,15 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* Filters Bar */}
-      <div className="rounded-[20px] border border-[#E5DCC4]/85 dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#16221D] p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-end">
+      <div className="rounded-[22px] border border-black/[0.07] dark:border-white/[0.09] bg-white/95 dark:bg-[#121E18]/95 p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3 items-end shadow-[0_2px_12px_-6px_rgba(16,56,36,0.06)]">
         <div>
-          <label className="block text-xs font-medium text-[#4E6056] dark:text-[#A3B5AC] mb-1">
+          <label className="block text-xs font-medium text-[#51665B] dark:text-[#9CB1A6] mb-1">
             {t.common.village}
           </label>
           <select
             value={selectedVillage}
             onChange={(e) => setSelectedVillage(e.target.value)}
-            className="w-full min-h-[42px] rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#1D2C26] px-3 text-sm text-[#1B2A22] dark:text-[#F6F2E7]"
+            className="w-full min-h-[42px] rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-[#F5F8F6] dark:bg-[#182720] px-3 text-sm text-[#102B1D] dark:text-[#F4F8F5]"
           >
             <option value="all">{t.common.allVillages}</option>
             {villages.map((v) => (
@@ -404,30 +404,30 @@ export const DashboardPage: React.FC = () => {
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-[#4E6056] dark:text-[#A3B5AC] mb-1">
+          <label className="block text-xs font-medium text-[#51665B] dark:text-[#9CB1A6] mb-1">
             {t.common.fromDate}
           </label>
           <input
             type="date"
             value={fromDate}
             onChange={(e) => setFromDate(e.target.value)}
-            className="w-full min-h-[42px] rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#1D2C26] px-3 text-sm text-[#1B2A22] dark:text-[#F6F2E7]"
+            className="w-full min-h-[42px] rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-[#F5F8F6] dark:bg-[#182720] px-3 text-sm text-[#102B1D] dark:text-[#F4F8F5]"
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-[#4E6056] dark:text-[#A3B5AC] mb-1">
+          <label className="block text-xs font-medium text-[#51665B] dark:text-[#9CB1A6] mb-1">
             {t.common.toDate}
           </label>
           <input
             type="date"
             value={toDate}
             onChange={(e) => setToDate(e.target.value)}
-            className="w-full min-h-[42px] rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#1D2C26] px-3 text-sm text-[#1B2A22] dark:text-[#F6F2E7]"
+            className="w-full min-h-[42px] rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-[#F5F8F6] dark:bg-[#182720] px-3 text-sm text-[#102B1D] dark:text-[#F4F8F5]"
           />
         </div>
         <div className="flex items-center justify-between gap-2">
-          <div className="text-xs text-[#4E6056] dark:text-[#A3B5AC] leading-snug">
-            <span className="font-medium text-[#1B2A22] dark:text-[#F6F2E7]">
+          <div className="text-xs text-[#51665B] dark:text-[#9CB1A6] leading-snug">
+            <span className="font-medium text-[#102B1D] dark:text-[#F4F8F5]">
               {t.dashboard.sourceBreakdown}:
             </span>{' '}
             <span className="font-mono-num">
@@ -463,10 +463,10 @@ export const DashboardPage: React.FC = () => {
           return (
             <div
               key={card.label}
-              className={`rounded-[20px] border border-[#E5DCC4]/85 dark:border-[#2A3D35] bg-gradient-to-b ${card.tint} p-3.5 sm:p-4 flex flex-col justify-between space-y-2.5 shadow-[0_2px_10px_rgba(27,42,34,0.03)]`}
+              className={`rounded-[22px] border border-black/[0.06] dark:border-white/[0.09] bg-gradient-to-b ${card.tint} p-3.5 sm:p-4 flex flex-col justify-between space-y-2.5 shadow-[0_2px_10px_rgba(16,56,36,0.03)]`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-[#4E6056] dark:text-[#A3B5AC] leading-tight">
+                <span className="text-[11px] font-medium text-[#51665B] dark:text-[#9CB1A6] leading-tight">
                   {card.label}
                 </span>
                 <div
@@ -475,7 +475,7 @@ export const DashboardPage: React.FC = () => {
                   <Icon className="w-3.5 h-3.5" />
                 </div>
               </div>
-              <div className="font-mono-num text-base sm:text-xl font-bold text-[#1B2A22] dark:text-[#F6F2E7] truncate">
+              <div className="font-mono-num text-base sm:text-xl font-bold text-[#102B1D] dark:text-[#F4F8F5] truncate">
                 {card.value}
               </div>
             </div>
@@ -514,7 +514,7 @@ export const DashboardPage: React.FC = () => {
 
       {/* Charts Grid A, B, C — Daily, Weekly, Monthly Rainfall */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 space-y-4">
+        <div className="lg:col-span-7 rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-5 space-y-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="font-display text-lg font-semibold text-[#1B2A22] dark:text-[#F6F2E7]">
               {t.dashboard.dailyChart}
@@ -547,7 +547,7 @@ export const DashboardPage: React.FC = () => {
           )}
         </div>
 
-        <div className="lg:col-span-5 rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 space-y-4">
+        <div className="lg:col-span-5 rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-5 space-y-4">
           <h2 className="font-display text-lg font-semibold text-[#1B2A22] dark:text-[#F6F2E7]">
             {t.dashboard.weeklyChart}
           </h2>
@@ -573,7 +573,7 @@ export const DashboardPage: React.FC = () => {
 
       {/* Charts Grid C, D, F — Monthly Rainfall, Soil Distribution, Crop-Stage Comparison */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 space-y-4">
+        <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-5 space-y-4">
           <h2 className="font-display text-lg font-semibold text-[#1B2A22] dark:text-[#F6F2E7]">
             {t.dashboard.monthlyChart}
           </h2>
@@ -605,7 +605,7 @@ export const DashboardPage: React.FC = () => {
           )}
         </div>
 
-        <div className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 space-y-4">
+        <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-5 space-y-4">
           <h2 className="font-display text-lg font-semibold text-[#1B2A22] dark:text-[#F6F2E7]">
             {t.dashboard.soilDistribution}
           </h2>
@@ -640,7 +640,7 @@ export const DashboardPage: React.FC = () => {
           )}
         </div>
 
-        <div className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 space-y-4">
+        <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-5 space-y-4">
           <h2 className="font-display text-lg font-semibold text-[#1B2A22] dark:text-[#F6F2E7]">
             {t.dashboard.cropStageComparison}
           </h2>
@@ -668,7 +668,7 @@ export const DashboardPage: React.FC = () => {
 
       {/* E. Crop Observation Timeline & Recent Records */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-6 rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 space-y-4">
+        <div className="lg:col-span-6 rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold text-[#1B2A22] dark:text-[#F6F2E7]">
               {t.dashboard.cropTimeline}
@@ -702,7 +702,7 @@ export const DashboardPage: React.FC = () => {
           )}
         </div>
 
-        <div className="lg:col-span-6 rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 space-y-4">
+        <div className="lg:col-span-6 rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-lg font-semibold text-[#1B2A22] dark:text-[#F6F2E7]">
               {t.dashboard.recentRecords}

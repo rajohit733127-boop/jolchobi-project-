@@ -156,7 +156,7 @@ export const Layout: React.FC<LayoutProps> = ({children}) => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F5F7F6] dark:bg-[#0A120E] text-[#102B1D] dark:text-[#F4F8F5] transition-colors duration-200">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F2F5F3] dark:bg-[#08100C] text-[#102B1D] dark:text-[#F4F8F5] transition-colors duration-200">
       {/* Desktop Compact Forest-Emerald iOS-Style Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-56 lg:fixed lg:inset-y-0 bg-gradient-to-b from-[#0E4A2C] via-[#0C4026] to-[#09321E] text-white z-30 border-r border-white/10 overflow-hidden">
         <div
@@ -299,7 +299,7 @@ export const Layout: React.FC<LayoutProps> = ({children}) => {
       {/* Main Content Wrapper */}
       <div className="flex-1 flex flex-col lg:pl-56 min-h-screen min-w-0 overflow-x-clip">
         {/* iOS Translucent Top Navigation Bar — Language Toggle Always Visible on Mobile & PC */}
-        <header className="sticky top-0 z-20 h-13 border-b border-black/[0.06] dark:border-white/[0.08] bg-[#F5F7F6]/84 dark:bg-[#0A120E]/84 backdrop-blur-2xl px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2">
+        <header className="sticky top-0 z-20 h-13 border-b border-black/[0.06] dark:border-white/[0.08] bg-[#F2F5F3]/82 dark:bg-[#08100C]/82 backdrop-blur-2xl px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2">
           {/* Left: Compact Brand on Mobile / Clean Route Title on Desktop */}
           <div className="flex items-center gap-2 min-w-0 shrink">
             <Link to="/" className="lg:hidden flex items-center gap-1.5 shrink-0 whitespace-nowrap group">
@@ -422,7 +422,7 @@ export const Layout: React.FC<LayoutProps> = ({children}) => {
                           </div>
                         </div>
 
-                        {!user.emailVerified && (
+                        {user.provider === 'google' && !user.emailVerified && (
                           <div className="rounded-xl bg-[#FEF7E6] dark:bg-[#2C230D] border border-[#FDE68A] dark:border-[#5C4612] p-2.5 space-y-2 text-[11px] text-[#854D0E] dark:text-[#FDE68A]">
                             <div>
                               {lang === 'bn'

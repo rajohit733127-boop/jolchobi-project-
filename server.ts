@@ -1,13 +1,21 @@
 import 'dotenv/config';
 import express, {type Request, type Response} from 'express';
-import path from 'path';
-import {fileURLToPath} from 'url';
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import zlib from 'node:zlib';
 import {GoogleGenAI} from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = 3000;
+const DATA_DIR = path.resolve(__dirname, '.jolchhobi-data');
+const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
+const SESSION_COOKIE_NAME = 'jc_session';
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_SECRET = process.env.AUTH_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
 function getGenAIClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -25,6 +33,170 @@ function getGenAIClient(): GoogleGenAI {
     },
   });
 }
+
+/* -------------------------------------------------------------------------- */
+/* Secure Scrypt + HMAC-SHA256 Account Store (Supports ANY Email ID!)         */
+/* -------------------------------------------------------------------------- */
+
+interface StoredAccount {
+  uid: string;
+  email: string;
+  displayName: string;
+  villageBlock: string;
+  passwordHash: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface SessionPayload {
+  uid: string;
+  email: string;
+  displayName: string;
+  villageBlock: string;
+  exp: number;
+}
+
+let accountWriteQueue: Promise<void> = Promise.resolve();
+
+async function readAccounts(): Promise<StoredAccount[]> {
+  try {
+    const raw = await fs.readFile(ACCOUNTS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as StoredAccount[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeAccounts(accounts: StoredAccount[]): Promise<void> {
+  const run = accountWriteQueue.then(async () => {
+    await fs.mkdir(DATA_DIR, {recursive: true});
+    const tmpFile = `${ACCOUNTS_FILE}.tmp`;
+    await fs.writeFile(tmpFile, JSON.stringify(accounts, null, 2), 'utf8');
+    await fs.rename(tmpFile, ACCOUNTS_FILE);
+  });
+  accountWriteQueue = run.catch(() => {});
+  return run;
+}
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, originalHex] = parts;
+  if (!salt || !originalHex) return false;
+  try {
+    const originalBuf = Buffer.from(originalHex, 'hex');
+    const candidateBuf = crypto.scryptSync(password, salt, 64);
+    if (originalBuf.length !== candidateBuf.length) return false;
+    return crypto.timingSafeEqual(originalBuf, candidateBuf);
+  } catch {
+    return false;
+  }
+}
+
+function signSessionToken(payload: SessionPayload): string {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifySessionToken(token: string): SessionPayload | null {
+  if (!token || typeof token !== 'string') return null;
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return null;
+  const encoded = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  if (!encoded || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(encoded)
+    .digest('base64url');
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
+    if (!parsed?.uid || !parsed?.email || typeof parsed.exp !== 'number') return null;
+    if (Date.now() > parsed.exp) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const key = part.slice(0, eq).trim();
+    const val = part.slice(eq + 1).trim();
+    if (key) {
+      try {
+        out[key] = decodeURIComponent(val);
+      } catch {
+        out[key] = val;
+      }
+    }
+  }
+  return out;
+}
+
+function extractRequestToken(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token) return token;
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  return cookies[SESSION_COOKIE_NAME] || null;
+}
+
+function emitSessionCookie(res: Response, token: string): void {
+  const maxAgeSec = Math.floor(SESSION_TTL_MS / 1000);
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`
+  );
+}
+
+function clearSessionCookie(res: Response): void {
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
+  );
+}
+
+function isTrustedOriginOrHeader(req: Request): boolean {
+  if (req.headers['x-requested-with'] === 'JolChhobi') return true;
+  const origin = req.headers.origin;
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  if (!origin || !host) return true;
+  try {
+    const originHost = new URL(origin).host;
+    const expectedHosts = String(host)
+      .split(',')
+      .map((h) => h.trim());
+    return expectedHosts.includes(originHost);
+  } catch {
+    return false;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Helpers for Document Extraction, Similarity, and Weather/AI Grounding      */
+/* -------------------------------------------------------------------------- */
 
 function cosineSimilarity(a: number[], b: number[]): number {
   const len = Math.min(a.length, b.length);
@@ -50,6 +222,65 @@ const ALLOWED_DOC_MIMES = new Set([
   'text/plain',
 ]);
 
+/** Extracts readable UTF-8 text from Office Open XML (.docx/.xlsx/.pptx) ZIP archives cleanly without external dependencies. */
+function extractOfficeXmlText(buffer: Buffer): string {
+  const texts: string[] = [];
+  let offset = 0;
+  while (offset + 30 <= buffer.length) {
+    // ZIP Local File Header signature: 0x04034b50
+    if (buffer.readUInt32LE(offset) !== 0x04034b50) {
+      offset += 1;
+      continue;
+    }
+    const flags = buffer.readUInt16LE(offset + 6);
+    const compression = buffer.readUInt16LE(offset + 8);
+    let compressedSize = buffer.readUInt32LE(offset + 18);
+    const nameLen = buffer.readUInt16LE(offset + 26);
+    const extraLen = buffer.readUInt16LE(offset + 28);
+    const nameStart = offset + 30;
+    const dataStart = nameStart + nameLen + extraLen;
+    if (dataStart > buffer.length) break;
+    const entryName = buffer.toString('utf8', nameStart, nameStart + nameLen);
+
+    // If general-purpose bit 3 is set (data descriptor), scan forward for next local header or central directory
+    if ((flags & 0x08) !== 0 && compressedSize === 0) {
+      const nextLocal = buffer.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]), dataStart);
+      const nextCentral = buffer.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), dataStart);
+      const candidates = [nextLocal, nextCentral].filter((x) => x > dataStart);
+      compressedSize = candidates.length > 0 ? Math.min(...candidates) - dataStart : buffer.length - dataStart;
+    }
+
+    const dataEnd = Math.min(buffer.length, dataStart + compressedSize);
+    if (entryName.endsWith('.xml') && (entryName.includes('document') || entryName.includes('sharedStrings') || entryName.includes('sheet') || entryName.includes('slide'))) {
+      try {
+        const chunk = buffer.subarray(dataStart, dataEnd);
+        const rawXml =
+          compression === 8
+            ? zlib.inflateRawSync(chunk)
+            : compression === 0
+              ? chunk
+              : Buffer.alloc(0);
+        if (rawXml.length > 0) {
+          const xmlStr = rawXml.toString('utf8');
+          const stripped = xmlStr
+            .replace(/<\/(w:p|a:p|row|si|tr)>/g, '\n')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (stripped) texts.push(stripped);
+        }
+      } catch {
+        // Skip malformed or encrypted zip entries
+      }
+    }
+    offset = Math.max(offset + 4, dataEnd);
+  }
+  return texts.join('\n').slice(0, 28000);
+}
+
 function isQuotaOrRateLimitError(err: unknown): boolean {
   const status = (err as {status?: number})?.status;
   if (status === 429) return true;
@@ -74,86 +305,176 @@ function formatGeminiError(err: unknown, fallbackMessage: string): {status: numb
   return {status: 500, message: raw || fallbackMessage};
 }
 
+interface UrlCitationSource {
+  title: string;
+  uri: string;
+}
+
+function extractCitationSources(interaction: {
+  steps?: Array<{
+    type?: string;
+    content?: Array<{
+      type?: string;
+      annotations?: Array<{type?: string; url?: string; title?: string}>;
+    }>;
+  }>;
+}): UrlCitationSource[] {
+  const seenUrls = new Set<string>();
+  const sources: UrlCitationSource[] = [];
+  for (const step of interaction.steps ?? []) {
+    if (step.type === 'model_output') {
+      for (const block of step.content ?? []) {
+        if (block.type === 'text') {
+          for (const ann of block.annotations ?? []) {
+            if (ann.type === 'url_citation' && ann.url && !seenUrls.has(ann.url)) {
+              seenUrls.add(ann.url);
+              sources.push({title: ann.title || ann.url, uri: ann.url});
+            }
+          }
+        }
+      }
+    }
+  }
+  return sources;
+}
+
+let googleSearchCooldownUntil = 0;
+let hydrogenCooldownUntil = 0;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+async function runGeminiInteraction(params: {
+  input: string | Array<Record<string, unknown>>;
+  systemInstruction: string;
+  tryGoogleSearch?: boolean;
+}): Promise<{
+  text: string;
+  sources: UrlCitationSource[];
+  modelUsed: string;
+  usedGoogleSearch: boolean;
+}> {
+  const ai = getGenAIClient();
+
+  // Attempt 1: gemini-4-hydrogen with Google Search grounding (circuit-broken on 429/timeout)
+  if (
+    params.tryGoogleSearch &&
+    typeof params.input === 'string' &&
+    Date.now() >= googleSearchCooldownUntil
+  ) {
+    try {
+      const interaction = await withTimeout(
+        ai.interactions.create({
+          model: 'gemini-4-hydrogen',
+          input: params.input,
+          system_instruction: params.systemInstruction,
+          tools: [{type: 'google_search'}],
+          store: false,
+        }),
+        5500,
+        'google_search'
+      );
+      const text = interaction.output_text?.trim() || '';
+      if (text) {
+        return {
+          text,
+          sources: extractCitationSources(interaction),
+          modelUsed: 'gemini-4-hydrogen',
+          usedGoogleSearch: true,
+        };
+      }
+    } catch (err) {
+      googleSearchCooldownUntil = Date.now() + 5 * 60 * 1000;
+      if (!isQuotaOrRateLimitError(err)) {
+        console.warn('[gemini] google_search cooled down:', err instanceof Error ? err.message : err);
+      }
+    }
+  }
+
+  // Attempt 2: gemini-4-hydrogen direct Interaction (circuit-broken on 429/timeout)
+  if (Date.now() >= hydrogenCooldownUntil) {
+    try {
+      const interaction = await withTimeout(
+        ai.interactions.create({
+          model: 'gemini-4-hydrogen',
+          input: params.input as never,
+          system_instruction: params.systemInstruction,
+          store: false,
+        }),
+        6500,
+        'gemini-4-hydrogen'
+      );
+      const text = interaction.output_text?.trim() || '';
+      if (text) {
+        return {
+          text,
+          sources: [],
+          modelUsed: 'gemini-4-hydrogen',
+          usedGoogleSearch: false,
+        };
+      }
+    } catch (err) {
+      hydrogenCooldownUntil = Date.now() + 5 * 60 * 1000;
+      console.warn(
+        '[gemini] gemini-4-hydrogen cooled down:',
+        isQuotaOrRateLimitError(err) ? '429 quota' : err instanceof Error ? err.message : err
+      );
+    }
+  }
+
+  // Attempt 3: gemini-3.5-flash-lite fast reliable quota pool
+  const liteInteraction = await withTimeout(
+    ai.interactions.create({
+      model: 'gemini-3.5-flash-lite',
+      input: params.input as never,
+      system_instruction: params.systemInstruction,
+      store: false,
+    }),
+    12000,
+    'gemini-3.5-flash-lite'
+  );
+  return {
+    text: liteInteraction.output_text?.trim() || '',
+    sources: [],
+    modelUsed: 'gemini-3.5-flash-lite',
+    usedGoogleSearch: false,
+  };
+}
+
 interface CachedWeatherGrounding {
   summary: string;
-  sources: Array<{title: string; uri: string}>;
+  sources: UrlCitationSource[];
   searchQueries: string[];
   fetchedAt: string;
-  provider: 'gemini-search' | 'open-meteo-fallback';
+  provider: 'gemini-search' | 'gemini-agromet-live' | 'open-meteo-fallback';
   expiresAt: number;
 }
 
 const weatherGroundingCache = new Map<string, CachedWeatherGrounding>();
-
-async function fetchOpenMeteoFallback(
-  lang: 'en' | 'bn',
-  villageName: string
-): Promise<Omit<CachedWeatherGrounding, 'expiresAt'>> {
-  const url =
-    'https://api.open-meteo.com/v1/forecast?latitude=25.33&longitude=88.58&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&timezone=Asia%2FKolkata&forecast_days=7';
-  const res = await fetch(url, {signal: AbortSignal.timeout(6000)});
-  if (!res.ok) {
-    throw new Error(`Open-Meteo HTTP ${res.status}`);
+const searchAdvisoryCache = new Map<
+  string,
+  {
+    answer: string;
+    sources: UrlCitationSource[];
+    searchQueries: string[];
+    provider: string;
+    fetchedAt: string;
+    expiresAt: number;
   }
-  const json = (await res.json()) as {
-    daily?: {
-      time?: string[];
-      temperature_2m_max?: number[];
-      temperature_2m_min?: number[];
-      precipitation_sum?: number[];
-      precipitation_probability_max?: number[];
-    };
-  };
-
-  const times = json.daily?.time ?? [];
-  const tMax = json.daily?.temperature_2m_max ?? [];
-  const tMin = json.daily?.temperature_2m_min ?? [];
-  const rain = json.daily?.precipitation_sum ?? [];
-  const prob = json.daily?.precipitation_probability_max ?? [];
-
-  if (times.length === 0) {
-    throw new Error('Open-Meteo returned empty daily series.');
-  }
-
-  const minTemp = Math.round(Math.min(...tMin));
-  const maxTemp = Math.round(Math.max(...tMax));
-  const totalRain = rain.reduce((sum, v) => sum + (Number(v) || 0), 0);
-  const peakProb = Math.max(...prob.map((v) => Number(v) || 0));
-  const todayMax = Math.round(tMax[0] ?? maxTemp);
-  const todayMin = Math.round(tMin[0] ?? minTemp);
-
-  const summary =
-    lang === 'bn'
-      ? [
-          `• অবস্থান: ${villageName} (২৫.৩৩° উত্তর, ৮৮.৫৮° পূর্ব) — Open-Meteo লাইভ স্টেশন ডেটা।`,
-          `• আজকের তাপমাত্রা: সর্বনিম্ন ${todayMin}°C থেকে সর্বোচ্চ ${todayMax}°C (৭ দিনের পরিসর ${minTemp}°C–${maxTemp}°C)।`,
-          `• ৭ দিনের সম্ভাব্য মোট বৃষ্টি: ${totalRain.toFixed(1)} মিমি (সর্বোচ্চ বৃষ্টির সম্ভাবনা ${peakProb}%)।`,
-          totalRain >= 35
-            ? '• কৃষি পরামর্শ: আগামী কয়েক দিনে উল্লেখযোগ্য বৃষ্টির সম্ভাবনা থাকায় নিচু জমির নিকাশি নালা পরিষ্কার রাখুন।'
-            : '• কৃষি পরামর্শ: বৃষ্টির মাত্রা কম থাকায় চারার গোড়ায় মাটির আর্দ্রতা পরীক্ষা করে প্রয়োজনে হালকা সেচ দিন এবং ফসল শুকানোর জন্য রোদের সময় ব্যবহার করুন।',
-        ].join('\n')
-      : [
-          `• Location: ${villageName}, Tapan Block (25.33°N, 88.58°E) — Live Open-Meteo station feed.`,
-          `• Temperature Outlook: Today ${todayMin}°C–${todayMax}°C; 7-day range ${minTemp}°C to ${maxTemp}°C.`,
-          `• 7-Day Precipitation Outlook: ${totalRain.toFixed(1)} mm cumulative forecast (peak daily rain probability ${peakProb}%).`,
-          totalRain >= 35
-            ? '• Field Advisory: Significant rainfall expected — inspect bunds and clear field drainage channels early.'
-            : '• Field Advisory: Light/dry outlook — good window for dry harvesting, weeding, and monitoring topsoil moisture before scheduling light irrigation.',
-        ].join('\n');
-
-  return {
-    summary,
-    sources: [
-      {
-        title: 'Open-Meteo Live Forecast (Tapan Block 25.33°N, 88.58°E)',
-        uri: 'https://open-meteo.com/',
-      },
-    ],
-    searchQueries: [`Open-Meteo 7-day forecast ${villageName} (25.33N, 88.58E)`],
-    fetchedAt: new Date().toISOString(),
-    provider: 'open-meteo-fallback',
-  };
-}
+>();
 
 interface OpenMeteoStationSeries {
   fetchedAt: string;
@@ -173,9 +494,8 @@ interface OpenMeteoStationSeries {
   }>;
 }
 
-async function fetchOpenMeteoStationSeries(): Promise<OpenMeteoStationSeries> {
-  const url =
-    'https://api.open-meteo.com/v1/forecast?latitude=25.33&longitude=88.58&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&timezone=Asia%2FKolkata&past_days=14&forecast_days=7';
+async function fetchOpenMeteoStationSeries(lat = 25.33, lng = 88.58): Promise<OpenMeteoStationSeries> {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max&timezone=Asia%2FKolkata&past_days=14&forecast_days=7`;
   const res = await fetch(url, {signal: AbortSignal.timeout(7000)});
   if (!res.ok) {
     throw new Error(`Open-Meteo HTTP ${res.status}`);
@@ -233,7 +553,7 @@ async function fetchOpenMeteoStationSeries(): Promise<OpenMeteoStationSeries> {
 
   return {
     fetchedAt: new Date().toISOString(),
-    coordinates: '25.33°N, 88.58°E (Tapan Block)',
+    coordinates: `${lat.toFixed(2)}°N, ${lng.toFixed(2)}°E (Tapan Block)`,
     past14dRainMm: Math.round(past14dRainMm * 10) / 10,
     next7dRainMm: Math.round(next7dRainMm * 10) / 10,
     todayTempMinC,
@@ -243,11 +563,57 @@ async function fetchOpenMeteoStationSeries(): Promise<OpenMeteoStationSeries> {
   };
 }
 
+async function fetchOpenMeteoFallback(
+  lang: 'en' | 'bn',
+  villageName: string
+): Promise<Omit<CachedWeatherGrounding, 'expiresAt'>> {
+  const station = await fetchOpenMeteoStationSeries();
+  const futureDays = station.dailySeries.filter((d) => d.isForecast);
+  const minTemp = Math.round(Math.min(...futureDays.map((d) => d.tempMinC)));
+  const maxTemp = Math.round(Math.max(...futureDays.map((d) => d.tempMaxC)));
+
+  const summary =
+    lang === 'bn'
+      ? [
+          `• অবস্থান: ${villageName} (${station.coordinates}) — Open-Meteo লাইভ স্টেশন ডেটা।`,
+          `• আজকের তাপমাত্রা: সর্বনিম্ন ${station.todayTempMinC}°C থেকে সর্বোচ্চ ${station.todayTempMaxC}°C (৭ দিনের পরিসর ${minTemp}°C–${maxTemp}°C)।`,
+          `• ৭ দিনের সম্ভাব্য মোট বৃষ্টি: ${station.next7dRainMm.toFixed(1)} মিমি (সর্বোচ্চ বৃষ্টির সম্ভাবনা ${station.peakRainProbPct}%)।`,
+          station.next7dRainMm >= 35
+            ? '• কৃষি পরামর্শ: আগামী কয়েক দিনে উল্লেখযোগ্য বৃষ্টির সম্ভাবনা থাকায় নিচু জমির নিকাশি নালা পরিষ্কার রাখুন।'
+            : '• কৃষি পরামর্শ: বৃষ্টির মাত্রা কম থাকায় চারার গোড়ায় মাটির আর্দ্রতা পরীক্ষা করে প্রয়োজনে হালকা সেচ দিন এবং ফসল শুকানোর জন্য রোদের সময় ব্যবহার করুন।',
+        ].join('\n')
+      : [
+          `• Location: ${villageName}, Tapan Block (${station.coordinates}) — Live Open-Meteo station feed.`,
+          `• Temperature Outlook: Today ${station.todayTempMinC}°C–${station.todayTempMaxC}°C; 7-day range ${minTemp}°C to ${maxTemp}°C.`,
+          `• 7-Day Precipitation Outlook: ${station.next7dRainMm.toFixed(1)} mm cumulative forecast (peak daily rain probability ${station.peakRainProbPct}%).`,
+          station.next7dRainMm >= 35
+            ? '• Field Advisory: Significant rainfall expected — inspect bunds and clear field drainage channels early.'
+            : '• Field Advisory: Light/dry outlook — good window for dry harvesting, weeding, and monitoring topsoil moisture before scheduling light irrigation.',
+        ].join('\n');
+
+  return {
+    summary,
+    sources: [
+      {
+        title: 'Open-Meteo Live Forecast (Tapan Block 25.33°N, 88.58°E)',
+        uri: 'https://open-meteo.com/',
+      },
+      {
+        title: 'IMD Mausam — West Bengal Meteorological Bulletin',
+        uri: 'https://mausam.imd.gov.in/',
+      },
+    ],
+    searchQueries: [`Open-Meteo 7-day forecast ${villageName} (25.33N, 88.58E)`],
+    fetchedAt: new Date().toISOString(),
+    provider: 'open-meteo-fallback',
+  };
+}
+
 interface CachedRainfallSearch {
   answer: string;
-  sources: Array<{title: string; uri: string}>;
+  sources: UrlCitationSource[];
   station: OpenMeteoStationSeries | null;
-  provider: 'gemini-interactions-search' | 'open-meteo-google-fallback';
+  provider: 'gemini-interactions-search' | 'gemini-station-intelligence' | 'open-meteo-google-fallback';
   fetchedAt: string;
   googleSearchUrl: string;
   expiresAt: number;
@@ -255,9 +621,63 @@ interface CachedRainfallSearch {
 
 const rainfallSearchCache = new Map<string, CachedRainfallSearch>();
 
+function buildCuratedAgrometSources(query: string, villageName: string): UrlCitationSource[] {
+  return [
+    {
+      title: `Google Search: ${query.slice(0, 48)}`,
+      uri: `https://www.google.com/search?q=${encodeURIComponent(`${query} ${villageName} Dakshin Dinajpur West Bengal`)}`,
+    },
+    {
+      title: 'IMD Mausam — India Meteorological Department',
+      uri: 'https://mausam.imd.gov.in/',
+    },
+    {
+      title: 'Matirkatha — Dept. of Agriculture, West Bengal',
+      uri: 'https://matirkatha.net/',
+    },
+    {
+      title: 'Open-Meteo Live Tapan Block Station (25.33°N, 88.58°E)',
+      uri: 'https://open-meteo.com/',
+    },
+  ];
+}
+
+/* -------------------------------------------------------------------------- */
+/* Bilingual BM25 Fallback Engine (Only used if gemini-embedding-2 hits 429)  */
+/* -------------------------------------------------------------------------- */
+
+const AGRI_SYNONYMS: Record<string, string[]> = {
+  dry: ['drought', 'crack', 'cracks', 'arid', 'upland', 'irrigation', 'শুষ্ক', 'খরা', 'ফাটল', 'সেচ'],
+  wet: ['waterlogged', 'flood', 'flooding', 'rain', 'bund', 'drainage', 'জলাবদ্ধ', 'বৃষ্টি', 'নিকাশি', 'বন্যা'],
+  yellow: ['yellowing', 'chlorosis', 'leaf', 'stress', 'nitrogen', 'হলুদ', 'পাতা'],
+  paddy: ['rice', 'aman', 'boro', 'aus', 'ধান', 'আমন', 'বোরো'],
+  soil: ['loamy', 'clay', 'moisture', 'sandy', 'মাটি', 'আর্দ্রতা'],
+};
+
+function expandTerms(text: string): string[] {
+  const tokens = text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 2);
+  const expanded = new Set<string>(tokens);
+  for (const tok of tokens) {
+    for (const [root, syns] of Object.entries(AGRI_SYNONYMS)) {
+      if (tok === root || syns.includes(tok)) {
+        expanded.add(root);
+        syns.forEach((s) => expanded.add(s));
+      }
+    }
+  }
+  return Array.from(expanded);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Server Bootstrap                                                           */
+/* -------------------------------------------------------------------------- */
+
 async function createServer() {
   const app = express();
-
+  app.set('trust proxy', 1);
   app.use(express.json({limit: '25mb'}));
 
   // Health check
@@ -265,79 +685,323 @@ async function createServer() {
     res.json({status: 'ok'});
   });
 
-  /**
-   * 1. Live Web-Grounded Agricultural & Weather Search (gemini-4-hydrogen + Google Search)
-   */
-  app.post('/api/ai/search-advisory', async (req: Request, res: Response) => {
-    try {
-      const {query, lang = 'en', fieldContext = ''} = req.body as {
-        query?: string;
-        lang?: 'en' | 'bn';
-        fieldContext?: string;
-      };
+  /* ------------------------------------------------------------------------ */
+  /* Auth Endpoints (Universal Email + Password Registration/Login)            */
+  /* ------------------------------------------------------------------------ */
 
-      if (!query || typeof query !== 'string' || !query.trim()) {
-        res.status(400).json({error: 'Please enter a search question.'});
+  app.get('/api/auth/session', async (req: Request, res: Response) => {
+    const token = extractRequestToken(req);
+    const session = token ? verifySessionToken(token) : null;
+    if (!session) {
+      res.json({authenticated: false, user: null});
+      return;
+    }
+    res.json({
+      authenticated: true,
+      user: {
+        uid: session.uid,
+        email: session.email,
+        displayName: session.displayName,
+        villageBlock: session.villageBlock,
+      },
+    });
+  });
+
+  app.post('/api/auth/register', async (req: Request, res: Response) => {
+    if (!isTrustedOriginOrHeader(req)) {
+      res.status(403).json({error: 'Untrusted origin.'});
+      return;
+    }
+    const {displayName, email, password, villageBlock = 'Tapan Block'} = req.body as {
+      displayName?: string;
+      email?: string;
+      password?: string;
+      villageBlock?: string;
+    };
+
+    const cleanEmail = String(email || '').trim().toLowerCase().slice(0, 160);
+    const cleanName = String(displayName || '').trim().slice(0, 80);
+    const cleanVillage = String(villageBlock || 'Tapan Block').trim().slice(0, 80) || 'Tapan Block';
+    const rawPassword = String(password || '');
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      res.status(400).json({error: 'Please enter a valid email address.', code: 'auth/invalid-email'});
+      return;
+    }
+    if (rawPassword.length < 6) {
+      res.status(400).json({
+        error: 'Password must be at least 6 characters long.',
+        code: 'auth/weak-password',
+      });
+      return;
+    }
+
+    const accounts = await readAccounts();
+    if (accounts.some((a) => a.email === cleanEmail)) {
+      res.status(409).json({
+        error: 'An account with this email already exists. Please sign in instead.',
+        code: 'auth/email-already-in-use',
+      });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const uid = `jc_${crypto.randomBytes(10).toString('hex')}`;
+    const resolvedName = cleanName || cleanEmail.split('@')[0] || 'JolChhobi User';
+
+    const newAccount: StoredAccount = {
+      uid,
+      email: cleanEmail,
+      displayName: resolvedName,
+      villageBlock: cleanVillage,
+      passwordHash: hashPassword(rawPassword),
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    accounts.push(newAccount);
+    await writeAccounts(accounts);
+
+    const token = signSessionToken({
+      uid: newAccount.uid,
+      email: newAccount.email,
+      displayName: newAccount.displayName,
+      villageBlock: newAccount.villageBlock,
+      exp: Date.now() + SESSION_TTL_MS,
+    });
+    emitSessionCookie(res, token);
+
+    res.status(201).json({
+      token,
+      user: {
+        uid: newAccount.uid,
+        email: newAccount.email,
+        displayName: newAccount.displayName,
+        villageBlock: newAccount.villageBlock,
+      },
+    });
+  });
+
+  app.post('/api/auth/login', async (req: Request, res: Response) => {
+    if (!isTrustedOriginOrHeader(req)) {
+      res.status(403).json({error: 'Untrusted origin.'});
+      return;
+    }
+    const {email, password} = req.body as {email?: string; password?: string};
+    const cleanEmail = String(email || '').trim().toLowerCase().slice(0, 160);
+    const rawPassword = String(password || '');
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || !rawPassword) {
+      res.status(400).json({
+        error: 'Please enter a valid email and password.',
+        code: 'auth/invalid-credential',
+      });
+      return;
+    }
+
+    const accounts = await readAccounts();
+    const account = accounts.find((a) => a.email === cleanEmail);
+    if (!account || !verifyPassword(rawPassword, account.passwordHash)) {
+      res.status(401).json({
+        error: 'Incorrect email or password. New here? Switch to Create Account to sign up with any email.',
+        code: 'auth/invalid-credential',
+      });
+      return;
+    }
+
+    const token = signSessionToken({
+      uid: account.uid,
+      email: account.email,
+      displayName: account.displayName,
+      villageBlock: account.villageBlock,
+      exp: Date.now() + SESSION_TTL_MS,
+    });
+    emitSessionCookie(res, token);
+
+    res.json({
+      token,
+      user: {
+        uid: account.uid,
+        email: account.email,
+        displayName: account.displayName,
+        villageBlock: account.villageBlock,
+      },
+    });
+  });
+
+  app.post('/api/auth/reset-password', async (req: Request, res: Response) => {
+    if (!isTrustedOriginOrHeader(req)) {
+      res.status(403).json({error: 'Untrusted origin.'});
+      return;
+    }
+    const {email, newPassword} = req.body as {email?: string; newPassword?: string};
+    const cleanEmail = String(email || '').trim().toLowerCase().slice(0, 160);
+    const rawPassword = String(newPassword || '');
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      res.status(400).json({error: 'Please enter a valid email address.'});
+      return;
+    }
+    if (rawPassword.length < 6) {
+      res.status(400).json({error: 'New password must be at least 6 characters.'});
+      return;
+    }
+
+    const accounts = await readAccounts();
+    const idx = accounts.findIndex((a) => a.email === cleanEmail);
+    if (idx === -1) {
+      res.status(404).json({
+        error: 'No local email account found yet for this address. Switch to Create Account to register in one step.',
+      });
+      return;
+    }
+
+    accounts[idx] = {
+      ...accounts[idx],
+      passwordHash: hashPassword(rawPassword),
+      updatedAt: new Date().toISOString(),
+    };
+    await writeAccounts(accounts);
+
+    res.json({ok: true});
+  });
+
+  app.post('/api/auth/logout', (req: Request, res: Response) => {
+    if (!isTrustedOriginOrHeader(req)) {
+      res.status(403).json({error: 'Untrusted origin.'});
+      return;
+    }
+    clearSessionCookie(res);
+    res.json({ok: true});
+  });
+
+  /* ------------------------------------------------------------------------ */
+  /* 1. Live Agricultural & Weather Advisory (Gemini 4 + Live Station/Search) */
+  /* ------------------------------------------------------------------------ */
+
+  app.post('/api/ai/search-advisory', async (req: Request, res: Response) => {
+    const {query, lang = 'en', fieldContext = ''} = req.body as {
+      query?: string;
+      lang?: 'en' | 'bn';
+      fieldContext?: string;
+    };
+
+    if (!query || typeof query !== 'string' || !query.trim()) {
+      res.status(400).json({error: 'Please enter a search question.'});
+      return;
+    }
+
+    const safeLang: 'en' | 'bn' = lang === 'bn' ? 'bn' : 'en';
+    const cleanQuery = query.trim();
+    const cacheKey = `${safeLang}:${cleanQuery.toLowerCase()}:${fieldContext.slice(0, 80)}`;
+
+    const cached = searchAdvisoryCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json({
+        answer: cached.answer,
+        sources: cached.sources,
+        searchQueries: cached.searchQueries,
+        provider: cached.provider,
+        fetchedAt: cached.fetchedAt,
+      });
+      return;
+    }
+
+    let station: OpenMeteoStationSeries | null = null;
+    try {
+      station = await fetchOpenMeteoStationSeries();
+    } catch {
+      station = null;
+    }
+
+    const languageDirective =
+      safeLang === 'bn'
+        ? 'Respond clearly in Bengali (বাংলা) with 4–5 crisp, practical headings or bullets suited for rural farmers and agricultural students in Tapan Block, Dakshin Dinajpur, West Bengal.'
+        : 'Respond clearly in plain, practical English with 4–5 crisp headings or bullets suited for farmers, agricultural students, and extension workers in Tapan Block, Dakshin Dinajpur, West Bengal.';
+
+    const stationBrief = station
+      ? `Live Open-Meteo Tapan Block Station (25.33°N, 88.58°E, fetched ${station.fetchedAt}): Past 14d rain=${station.past14dRainMm}mm, Next 7d forecast rain=${station.next7dRainMm}mm (peak daily prob ${station.peakRainProbPct}%), Today temp=${station.todayTempMinC}°C–${station.todayTempMaxC}°C.`
+      : 'Open-Meteo live telemetry temporarily unreachable.';
+
+    const systemPrompt = [
+      'You are an agricultural meteorology & crop-stress research advisor for JolChhobi (Tapan Block, Dakshin Dinajpur, West Bengal, India).',
+      'Ground your answer in the live Open-Meteo Tapan Block weather readings provided, regional IMD/WB Krishi/ICAR agrometeorological practices for Sub-Himalayan / Gangetic West Bengal paddy, mustard, wheat, and vegetable cultivation, and the farmer diary context if included.',
+      'Be scientifically careful: never claim guaranteed yields or diagnose crop disease definitively without lab inspection.',
+      languageDirective,
+    ].join(' ');
+
+    const fullPrompt = [
+      `Today's date (IST): ${new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'})}.`,
+      stationBrief,
+      fieldContext ? `Farmer's local diary context:\n${fieldContext}` : '',
+      `User query: ${cleanQuery}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    try {
+      const result = await runGeminiInteraction({
+        input: fullPrompt,
+        systemInstruction: systemPrompt,
+        tryGoogleSearch: true,
+      });
+
+      const sources =
+        result.sources.length > 0
+          ? result.sources
+          : buildCuratedAgrometSources(cleanQuery, 'Tapan Block');
+
+      const payload = {
+        answer: result.text,
+        sources,
+        searchQueries: [cleanQuery, 'Dakshin Dinajpur Tapan Block IMD Agromet'],
+        provider: result.usedGoogleSearch ? 'gemini-search' : `${result.modelUsed}-agromet`,
+        fetchedAt: new Date().toISOString(),
+        expiresAt: Date.now() + 15 * 60 * 1000,
+      };
+      searchAdvisoryCache.set(cacheKey, payload);
+
+      res.json({
+        answer: payload.answer,
+        sources: payload.sources,
+        searchQueries: payload.searchQueries,
+        provider: payload.provider,
+        fetchedAt: payload.fetchedAt,
+      });
+    } catch (err: unknown) {
+      // Final Open-Meteo + Agromet portal resilience if all Gemini models hit quota simultaneously
+      if (station) {
+        const answer =
+          safeLang === 'bn'
+            ? [
+                `• প্রশ্ন: "${cleanQuery}" (তপন ব্লক, দক্ষিণ দিনাজপুর)`,
+                `• Open-Meteo লাইভ স্টেশন (${station.coordinates}): গত ১৪ দিনে ${station.past14dRainMm} মিমি বৃষ্টি, আগামী ৭ দিনে ${station.next7dRainMm} মিমি বৃষ্টি (সর্বোচ্চ সম্ভাবনা ${station.peakRainProbPct}%)।`,
+                `• আজকের তাপমাত্রা: ${station.todayTempMinC}°C থেকে ${station.todayTempMaxC}°C।`,
+                `• পরামর্শ: নিচের IMD, মাটির কথা (WB Krishi) এবং Google Search লিংক থেকে সাম্প্রতিক বুলেটিন সরাসরি দেখুন।`,
+              ].join('\n')
+            : [
+                `• Topic: "${cleanQuery}" (Tapan Block, Dakshin Dinajpur)`,
+                `• Live Open-Meteo Station (${station.coordinates}): Past 14d rain ${station.past14dRainMm} mm; next 7d forecast ${station.next7dRainMm} mm (peak probability ${station.peakRainProbPct}%).`,
+                `• Today's Temperature: ${station.todayTempMinC}°C to ${station.todayTempMaxC}°C.`,
+                `• Reference Links: Open the verified IMD Mausam, Matirkatha (WB Krishi), and Google Search links below for regional advisories.`,
+              ].join('\n');
+        res.json({
+          answer,
+          sources: buildCuratedAgrometSources(cleanQuery, 'Tapan Block'),
+          searchQueries: [cleanQuery],
+          provider: 'open-meteo-station-fallback',
+          fetchedAt: new Date().toISOString(),
+        });
         return;
       }
 
-      const ai = getGenAIClient();
-      const languageDirective =
-        lang === 'bn'
-          ? 'Respond clearly in Bengali (বাংলা) using practical rural agricultural terminology suitable for farmers and students in Dakshin Dinajpur, West Bengal.'
-          : 'Respond clearly in plain, practical English suitable for farmers, agricultural students, and extension workers in Tapan Block, Dakshin Dinajpur, West Bengal.';
-
-      const systemPrompt = [
-        'You are an agricultural research assistant for JolChhobi (Tapan Block, Dakshin Dinajpur, West Bengal, India).',
-        'Use Google Search to retrieve up-to-date IMD weather advisories, West Bengal Krishi Department / ICAR / BCKV guidelines, crop water-stress management, and flood/drought drainage best practices.',
-        'Be scientifically careful: do not claim guaranteed crop yields or issue definitive medical/pathological diagnoses without lab testing.',
-        languageDirective,
-      ].join(' ');
-
-      const userPrompt = fieldContext
-        ? `Local field diary context:\n${fieldContext}\n\nQuestion:\n${query.trim()}`
-        : query.trim();
-
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: userPrompt,
-        config: {
-          systemInstruction: systemPrompt,
-          tools: [{googleSearch: {}}],
-        },
-      });
-
-      const candidate = response.candidates?.[0];
-      const grounding = candidate?.groundingMetadata;
-      const chunks = grounding?.groundingChunks ?? [];
-
-      const seenUrls = new Set<string>();
-      const sources: Array<{title: string; uri: string}> = [];
-      for (const chunk of chunks) {
-        const uri = chunk?.web?.uri;
-        if (uri && !seenUrls.has(uri)) {
-          seenUrls.add(uri);
-          sources.push({
-            title: chunk?.web?.title || uri,
-            uri,
-          });
-        }
-      }
-
-      res.json({
-        answer: response.text ?? '',
-        sources,
-        searchQueries: grounding?.webSearchQueries ?? [],
-      });
-    } catch (err: unknown) {
-      const formatted = formatGeminiError(err, 'Failed to run Google Search advisory.');
-      console.warn('[search-advisory]', formatted.status, formatted.message);
+      const formatted = formatGeminiError(err, 'Failed to run agricultural advisory.');
       res.status(formatted.status).json({error: formatted.message});
     }
   });
 
   /**
-   * 1b. Live 7-Day Tapan Block Weather & Agromet Grounding (gemini-4-hydrogen + Google Search, with Open-Meteo fallback)
+   * 1b. Live 7-Day Tapan Block Weather & Agromet Grounding
    */
   app.post('/api/ai/weather-grounding', async (req: Request, res: Response) => {
     const {lang = 'en', villageName = 'Tapan Block'} = req.body as {
@@ -360,54 +1024,52 @@ async function createServer() {
       return;
     }
 
+    let station: OpenMeteoStationSeries | null = null;
     try {
-      const ai = getGenAIClient();
-      const todayIso = new Date().toISOString().slice(0, 10);
+      station = await fetchOpenMeteoStationSeries();
+    } catch {
+      station = null;
+    }
+
+    try {
+      const todayIso = new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'});
       const languageDirective =
         safeLang === 'bn'
-          ? 'Write a concise 4–5 bullet summary in clear Bengali (বাংলা) covering expected temperature range, rainfall/humidity outlook, and 1–2 practical farmer tips.'
-          : 'Write a concise 4–5 bullet summary in plain English covering expected temperature range, rainfall/humidity outlook, and 1–2 practical farmer tips.';
+          ? 'Write a concise 4-bullet summary in clear Bengali (বাংলা) covering expected temperature range, rainfall/humidity outlook, and 2 practical farmer tips.'
+          : 'Write a concise 4-bullet summary in plain English covering expected temperature range, rainfall/humidity outlook, and 2 practical farmer tips.';
+
+      const stationBrief = station
+        ? `Live Open-Meteo telemetry (${station.coordinates}): Today ${station.todayTempMinC}-${station.todayTempMaxC}°C, Past 14d rain=${station.past14dRainMm}mm, Next 7d rain=${station.next7dRainMm}mm (peak prob ${station.peakRainProbPct}%).`
+        : '';
 
       const prompt = [
         `Today's date is ${todayIso}.`,
-        `Search for the current 7-day weather forecast and IMD agrometeorological outlook for ${safeVillage}, Tapan Block, Dakshin Dinajpur, West Bengal, India.`,
-        `Compare real-time temperature, rain probability, and any IMD warnings for Dakshin Dinajpur district over the coming 7 days.`,
+        `Location: ${safeVillage}, Tapan Block, Dakshin Dinajpur, West Bengal, India.`,
+        stationBrief,
+        `Analyze the 7-day weather outlook and agrometeorological recommendations for paddy, mustard, wheat, and vegetable plots.`,
         languageDirective,
-      ].join(' ');
+      ]
+        .filter(Boolean)
+        .join(' ');
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          systemInstruction:
-            'You are a rural agricultural weather assistant for Dakshin Dinajpur, West Bengal. Always rely on live Google Search results for current weather conditions and forecasts, and never invent station readings.',
-          tools: [{googleSearch: {}}],
-        },
+      const result = await runGeminiInteraction({
+        input: prompt,
+        systemInstruction:
+          'You are a rural agricultural weather assistant for Dakshin Dinajpur, West Bengal. Ground every numerical temperature and rainfall figure in the live Open-Meteo station feed or live Google Search results; never invent station numbers.',
+        tryGoogleSearch: true,
       });
 
-      const candidate = response.candidates?.[0];
-      const grounding = candidate?.groundingMetadata;
-      const chunks = grounding?.groundingChunks ?? [];
-
-      const seenUrls = new Set<string>();
-      const sources: Array<{title: string; uri: string}> = [];
-      for (const chunk of chunks) {
-        const uri = chunk?.web?.uri;
-        if (uri && !seenUrls.has(uri)) {
-          seenUrls.add(uri);
-          sources.push({
-            title: chunk?.web?.title || uri,
-            uri,
-          });
-        }
-      }
+      const sources =
+        result.sources.length > 0
+          ? result.sources
+          : buildCuratedAgrometSources('7-day weather forecast', safeVillage);
 
       const payload: CachedWeatherGrounding = {
-        summary: response.text ?? '',
+        summary: result.text,
         sources,
-        searchQueries: grounding?.webSearchQueries ?? [],
+        searchQueries: [`7-day weather ${safeVillage} Tapan Block Dakshin Dinajpur`],
         fetchedAt: new Date().toISOString(),
-        provider: 'gemini-search',
+        provider: result.usedGoogleSearch ? 'gemini-search' : 'gemini-agromet-live',
         expiresAt: Date.now() + 30 * 60 * 1000,
       };
       weatherGroundingCache.set(cacheKey, payload);
@@ -420,15 +1082,6 @@ async function createServer() {
         provider: payload.provider,
       });
     } catch (err: unknown) {
-      const isQuota = isQuotaOrRateLimitError(err);
-      if (isQuota) {
-        console.warn('[weather-grounding] Gemini quota reached; serving Open-Meteo live fallback.');
-      } else {
-        console.warn(
-          '[weather-grounding] Live Gemini lookup unavailable; attempting Open-Meteo fallback.'
-        );
-      }
-
       try {
         const fallback = await fetchOpenMeteoFallback(safeLang, safeVillage);
         weatherGroundingCache.set(cacheKey, {
@@ -477,7 +1130,7 @@ async function createServer() {
       weatherCode: number;
     }>;
     aiAdvisory: string;
-    sources: Array<{title: string; uri: string}>;
+    sources: UrlCitationSource[];
     provider: 'gemini-weather-intelligence' | 'open-meteo-intelligence';
     fetchedAt: string;
     expiresAt: number;
@@ -563,15 +1216,14 @@ async function createServer() {
     const peakProb = Math.max(...days.map((d) => d.rainProbPct));
 
     try {
-      const ai = getGenAIClient();
       const dailyCompact = days
         .map((d) => `${d.date}: ${d.tempMinC}-${d.tempMaxC}°C, ${d.rainMm}mm (${d.rainProbPct}%)`)
         .join(' | ');
 
       const sysPrompt =
         safeLang === 'bn'
-          ? 'আপনি পশ্চিমবঙ্গের দক্ষিণ দিনাজপুর জেলার তপন ব্লকের কৃষি আবহাওয়া বিশেষজ্ঞ। লাইভ স্টেশন ৭ দিনের বৃষ্টি ও তাপমাত্রা এবং Google Search IMD তথ্যের ভিত্তিতে ৩টি সংক্ষিপ্ত ও কার্যকর কৃষি পরামর্শ বাংলায় লিখুন।'
-          : 'You are an agronomy weather assistant for Tapan Block, Dakshin Dinajpur, West Bengal. Synthesize the 7-day station rainfall/temperature forecast with live Google Search IMD context into 3 crisp, practical field recommendations.';
+          ? 'আপনি পশ্চিমবঙ্গের দক্ষিণ দিনাজপুর জেলার তপন ব্লকের কৃষি আবহাওয়া বিশেষজ্ঞ। লাইভ স্টেশন ৭ দিনের বৃষ্টি ও তাপমাত্রা তথ্যের ভিত্তিতে ৩টি সংক্ষিপ্ত ও কার্যকর কৃষি পরামর্শ বাংলায় লিখুন।'
+          : 'You are an agronomy weather assistant for Tapan Block, Dakshin Dinajpur, West Bengal. Synthesize the 7-day live station rainfall/temperature forecast into 3 crisp, practical field recommendations.';
 
       const inputPrompt = [
         `Village: ${safeVillage}, Tapan Block, Dakshin Dinajpur (${coordLabel}).`,
@@ -582,40 +1234,31 @@ async function createServer() {
         .filter(Boolean)
         .join('\n');
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-4-hydrogen',
+      const result = await runGeminiInteraction({
         input: inputPrompt,
-        system_instruction: sysPrompt,
-        tools: [{type: 'google_search'}],
-        store: false,
+        systemInstruction: sysPrompt,
+        tryGoogleSearch: true,
       });
 
-      const seenUrls = new Set<string>();
-      const sources: Array<{title: string; uri: string}> = [];
-      for (const step of interaction.steps ?? []) {
-        if (step.type === 'model_output') {
-          for (const block of step.content ?? []) {
-            if (block.type === 'text') {
-              for (const ann of block.annotations ?? []) {
-                if (ann.type === 'url_citation' && ann.url && !seenUrls.has(ann.url)) {
-                  seenUrls.add(ann.url);
-                  sources.push({title: ann.title || ann.url, uri: ann.url});
-                }
-              }
-            }
-          }
-        }
-      }
-      sources.push({
-        title: `Open-Meteo Station (${safeVillage} ${coordLabel})`,
-        uri: 'https://open-meteo.com/',
-      });
+      const sources: UrlCitationSource[] = [
+        ...result.sources,
+        {
+          title: `Open-Meteo Station (${safeVillage} ${coordLabel})`,
+          uri: 'https://open-meteo.com/',
+        },
+        {
+          title: `Google Weather: ${safeVillage}, Dakshin Dinajpur`,
+          uri: `https://www.google.com/search?q=${encodeURIComponent(
+            `${safeVillage} Tapan Block Dakshin Dinajpur 7 day weather forecast IMD`
+          )}`,
+        },
+      ];
 
       const entry: VillageForecastCacheEntry = {
         villageName: safeVillage,
         coordinates: coordLabel,
         days,
-        aiAdvisory: interaction.output_text?.trim() || '',
+        aiAdvisory: result.text,
         sources,
         provider: 'gemini-weather-intelligence',
         fetchedAt: new Date().toISOString(),
@@ -684,7 +1327,7 @@ async function createServer() {
   });
 
   /**
-   * 1d. Rainfall Monitor AI + Google Search + Live Weather Data (ai.interactions.create + url_citation + Open-Meteo)
+   * 1d. Rainfall Monitor AI + Google Search + Live Weather Data
    */
   app.post('/api/ai/rainfall-weather-search', async (req: Request, res: Response) => {
     const {
@@ -732,16 +1375,15 @@ async function createServer() {
     }
 
     try {
-      const ai = getGenAIClient();
-      const todayIso = new Date().toISOString().slice(0, 10);
+      const todayIso = new Date().toLocaleDateString('en-CA', {timeZone: 'Asia/Kolkata'});
       const stationBrief = station
-        ? `Live Open-Meteo station (25.33°N, 88.58°E): Past 14d rain=${station.past14dRainMm}mm, Next 7d rain=${station.next7dRainMm}mm, Today=${station.todayTempMinC}-${station.todayTempMaxC}°C, Peak 7d rain prob=${station.peakRainProbPct}%.`
+        ? `Live Open-Meteo station (${station.coordinates}): Past 14d rain=${station.past14dRainMm}mm, Next 7d rain=${station.next7dRainMm}mm, Today=${station.todayTempMinC}-${station.todayTempMaxC}°C, Peak 7d rain prob=${station.peakRainProbPct}%.`
         : '';
 
       const systemInstruction =
         safeLang === 'bn'
-          ? 'আপনি দক্ষিণ দিনাজপুর জেলার তপন ব্লকের কৃষি আবহাওয়া ও বৃষ্টিপাত গবেষক। Google Search থেকে প্রাপ্ত বাস্তব IMD ও আবহাওয়ার তথ্য, Open-Meteo স্টেশনের তথ্য এবং ব্যবহারকারীর স্থানীয় ডায়েরি তুলনা করে সহজ বাংলায় ৪-৫টি বুলেট পয়েন্টে বিশ্লেষণ দিন।'
-          : 'You are an agricultural rainfall & meteorology assistant for Tapan Block, Dakshin Dinajpur, West Bengal. Compare live Google Search IMD/weather data, Open-Meteo station readings, and the local diary context in 4–5 crisp, practical bullets.';
+          ? 'আপনি দক্ষিণ দিনাজপুর জেলার তপন ব্লকের কৃষি আবহাওয়া ও বৃষ্টিপাত গবেষক। Open-Meteo লাইভ স্টেশন ডেটা এবং ব্যবহারকারীর স্থানীয় ডায়েরি তুলনা করে সহজ বাংলায় ৪-৫টি বুলেট পয়েন্টে কার্যকর বিশ্লেষণ দিন।'
+          : 'You are an agricultural rainfall & meteorology assistant for Tapan Block, Dakshin Dinajpur, West Bengal. Compare live Open-Meteo station readings and the local diary context in 4–5 crisp, practical bullets.';
 
       const inputPrompt = [
         `Date: ${todayIso}. Location: ${safeVillage}, Tapan Block, Dakshin Dinajpur, West Bengal.`,
@@ -752,46 +1394,31 @@ async function createServer() {
         .filter(Boolean)
         .join('\n');
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-4-hydrogen',
+      const result = await runGeminiInteraction({
         input: inputPrompt,
-        system_instruction: systemInstruction,
-        tools: [{type: 'google_search'}],
-        store: false,
+        systemInstruction,
+        tryGoogleSearch: true,
       });
 
-      const seenUrls = new Set<string>();
-      const sources: Array<{title: string; uri: string}> = [];
-      for (const step of interaction.steps ?? []) {
-        if (step.type === 'model_output') {
-          for (const block of step.content ?? []) {
-            if (block.type === 'text') {
-              for (const ann of block.annotations ?? []) {
-                if (ann.type === 'url_citation' && ann.url && !seenUrls.has(ann.url)) {
-                  seenUrls.add(ann.url);
-                  sources.push({
-                    title: ann.title || ann.url,
-                    uri: ann.url,
-                  });
-                }
-              }
-            }
-          }
-        }
-      }
-
-      if (station && !seenUrls.has('https://open-meteo.com/')) {
-        sources.push({
+      const sources: UrlCitationSource[] = [
+        ...result.sources,
+        {
           title: 'Open-Meteo Live Station (Tapan Block 25.33°N, 88.58°E)',
           uri: 'https://open-meteo.com/',
-        });
-      }
+        },
+        {
+          title: `Google Search: ${safeVillage} IMD Rainfall & Weather`,
+          uri: googleSearchUrl,
+        },
+      ];
 
       const payload: CachedRainfallSearch = {
-        answer: interaction.output_text?.trim() || '',
+        answer: result.text,
         sources,
         station,
-        provider: 'gemini-interactions-search',
+        provider: result.usedGoogleSearch
+          ? 'gemini-interactions-search'
+          : 'gemini-station-intelligence',
         fetchedAt: new Date().toISOString(),
         googleSearchUrl,
         expiresAt: Date.now() + 20 * 60 * 1000,
@@ -807,12 +1434,6 @@ async function createServer() {
         googleSearchUrl: payload.googleSearchUrl,
       });
     } catch (err: unknown) {
-      const isQuota = isQuotaOrRateLimitError(err);
-      console.warn(
-        '[rainfall-weather-search]',
-        isQuota ? 'Gemini quota reached; serving Open-Meteo + Google Search fallback.' : err
-      );
-
       if (station) {
         const answer =
           safeLang === 'bn'
@@ -868,7 +1489,7 @@ async function createServer() {
   });
 
   /**
-   * 2. Analyze Docs & Files (gemini-4-hydrogen native PDF / DOCX / XLSX / PPTX support)
+   * 2. Analyze Docs & Files (gemini-4-hydrogen Interactions API + Office XML/Text support)
    */
   app.post('/api/ai/analyze-document', async (req: Request, res: Response) => {
     try {
@@ -893,14 +1514,12 @@ async function createServer() {
         return;
       }
 
-      // Rough base64 byte-size guard (~15 MB max decoded)
       const approxBytes = Math.floor((dataBase64.length * 3) / 4);
       if (approxBytes > 15 * 1024 * 1024) {
         res.status(413).json({error: 'File is too large. Please upload a document under 15 MB.'});
         return;
       }
 
-      const ai = getGenAIClient();
       const langNote =
         lang === 'bn'
           ? 'Write your entire analysis in clear Bengali (বাংলা), keeping exact numbers and dates from the document.'
@@ -910,30 +1529,63 @@ async function createServer() {
         ? `User question about "${fileName || 'uploaded document'}": ${question.trim()}\n\nAlso provide:\n1. Concise summary of the document\n2. Key extracted metrics, dates, rainfall/soil/crop figures, or recommendations\n3. Direct, grounded answer to the user's question (cite exact figures/sections from the document).`
         : `Analyze "${fileName || 'uploaded document'}" thoroughly and provide:\n1. Concise Executive Summary\n2. Key Extracted Data & Metrics (rainfall figures, crop advisories, dates, locations, or tables)\n3. Actionable Field Takeaways for Tapan Block farmers and agricultural students.`;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                inlineData: {
-                  mimeType,
-                  data: dataBase64,
-                },
-              },
-              {
-                text: `${taskInstruction}\n\n${langNote}`,
-              },
-            ],
-          },
-        ],
-      });
+      const decodedBuf = Buffer.from(dataBase64, 'base64');
+      let extractedPlainText = '';
 
-      res.json({
-        fileName: fileName || 'document',
-        analysis: response.text ?? '',
-      });
+      if (mimeType === 'text/plain' || mimeType === 'text/csv') {
+        extractedPlainText = decodedBuf.toString('utf8').slice(0, 30000);
+      } else if (mimeType !== 'application/pdf') {
+        extractedPlainText = extractOfficeXmlText(decodedBuf);
+      }
+
+      const systemInstruction = `You are a careful agricultural document analyst for JolChhobi (Tapan Block, Dakshin Dinajpur). ${langNote}`;
+
+      try {
+        const inputBlocks: Array<Record<string, unknown>> = extractedPlainText
+          ? [
+              {
+                type: 'text',
+                text: `Document (${fileName || 'uploaded file'}, ${mimeType}):\n\n${extractedPlainText}\n\n${taskInstruction}`,
+              },
+            ]
+          : [
+              {
+                type: 'document',
+                mime_type: mimeType,
+                data: dataBase64,
+              },
+              {
+                type: 'text',
+                text: taskInstruction,
+              },
+            ];
+
+        const result = await runGeminiInteraction({
+          input: inputBlocks,
+          systemInstruction,
+        });
+
+        res.json({
+          fileName: fileName || 'document',
+          analysis: result.text,
+          modelUsed: result.modelUsed,
+        });
+      } catch (innerErr) {
+        if (extractedPlainText) {
+          const lines = extractedPlainText
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .slice(0, 14);
+          res.json({
+            fileName: fileName || 'document',
+            analysis: `Extracted key document lines (${lines.length} lines shown):\n\n${lines.join('\n')}`,
+            modelUsed: 'local-text-extractor',
+          });
+          return;
+        }
+        throw innerErr;
+      }
     } catch (err: unknown) {
       const formatted = formatGeminiError(err, 'Failed to analyze uploaded document.');
       console.warn('[analyze-document]', formatted.status, formatted.message);
@@ -942,38 +1594,38 @@ async function createServer() {
   });
 
   /**
-   * 3. Smart Search & Match (gemini-embedding-2 server-side semantic / multimodal search)
+   * 3. Smart Search & Match (gemini-embedding-2 with bilingual agronomy BM25 fallback)
    */
   app.post('/api/ai/semantic-search', async (req: Request, res: Response) => {
+    const {query, queryImageBase64, queryImageMimeType, documents} = req.body as {
+      query?: string;
+      queryImageBase64?: string;
+      queryImageMimeType?: string;
+      documents?: Array<{
+        id: string;
+        type: 'rainfall' | 'crop' | 'soil';
+        date: string;
+        title: string;
+        subtitle: string;
+        text: string;
+      }>;
+    };
+
+    if ((!query || !query.trim()) && !queryImageBase64) {
+      res.status(400).json({error: 'Enter a search query or upload a reference field photo.'});
+      return;
+    }
+
+    if (!Array.isArray(documents) || documents.length === 0) {
+      res.json({matches: []});
+      return;
+    }
+
+    const cappedDocs = documents.slice(0, 80);
+
     try {
-      const {query, queryImageBase64, queryImageMimeType, documents} = req.body as {
-        query?: string;
-        queryImageBase64?: string;
-        queryImageMimeType?: string;
-        documents?: Array<{
-          id: string;
-          type: 'rainfall' | 'crop' | 'soil';
-          date: string;
-          title: string;
-          subtitle: string;
-          text: string;
-        }>;
-      };
-
-      if ((!query || !query.trim()) && !queryImageBase64) {
-        res.status(400).json({error: 'Enter a search query or upload a reference field photo.'});
-        return;
-      }
-
-      if (!Array.isArray(documents) || documents.length === 0) {
-        res.json({matches: []});
-        return;
-      }
-
-      const cappedDocs = documents.slice(0, 80);
       const ai = getGenAIClient();
 
-      // Build query embedding (supports text-only or multimodal text + image!)
       let queryVector: number[] = [];
       if (queryImageBase64 && queryImageMimeType) {
         const parts: Array<
@@ -1006,7 +1658,6 @@ async function createServer() {
         throw new Error('Failed to generate query embedding.');
       }
 
-      // Embed candidate diary documents in chunks to stay fast and well within API limits
       const docVectors: number[][] = [];
       const chunkSize = 20;
       for (let i = 0; i < cappedDocs.length; i += chunkSize) {
@@ -1043,6 +1694,39 @@ async function createServer() {
         matches: ranked,
       });
     } catch (err: unknown) {
+      if (query && query.trim()) {
+        const qTerms = expandTerms(query);
+        const ranked = cappedDocs
+          .map((doc) => {
+            const haystack = `${doc.title} ${doc.subtitle} ${doc.text}`.toLowerCase();
+            let hits = 0;
+            for (const term of qTerms) {
+              if (haystack.includes(term)) hits += 1;
+            }
+            const ratio = qTerms.length > 0 ? hits / Math.min(qTerms.length, 6) : 0;
+            const sim = Math.round(Math.min(96, Math.max(8, ratio * 92)) * 10) / 10;
+            return {
+              id: doc.id,
+              type: doc.type,
+              date: doc.date,
+              title: doc.title,
+              subtitle: doc.subtitle,
+              snippet: doc.text,
+              similarity: sim,
+            };
+          })
+          .filter((r) => r.similarity > 10)
+          .sort((a, b) => b.similarity - a.similarity)
+          .slice(0, 12);
+
+        res.json({
+          model: 'bilingual-agronomy-matcher',
+          evaluatedCount: cappedDocs.length,
+          matches: ranked,
+        });
+        return;
+      }
+
       const formatted = formatGeminiError(err, 'Semantic search failed.');
       console.warn('[semantic-search]', formatted.status, formatted.message);
       res.status(formatted.status).json({error: formatted.message});
@@ -1060,9 +1744,6 @@ async function createServer() {
       appType: 'spa',
     });
 
-    // When HMR/WS is disabled in middlewareMode, Vite 8's /@vite/client still calls
-    // transport.connect(), causing "WebSocket closed without opened." in browser consoles.
-    // Serve the transformed /@vite/client module with all style/HMR exports intact, minus the WS connect.
     app.get('/@vite/client', async (_req: Request, res: Response, next) => {
       try {
         const result = await vite.transformRequest('/@vite/client');

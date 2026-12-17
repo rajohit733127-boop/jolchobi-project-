@@ -342,8 +342,8 @@ export const FieldIntelligencePage: React.FC = () => {
         </p>
       </div>
 
-      {/* Mode Switcher Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[#E5DCC4] dark:border-[#2A3D35] pb-3">
+      {/* iOS Segmented Mode Tabs */}
+      <div className="flex flex-wrap gap-1.5 border-b border-black/[0.06] dark:border-white/[0.08] pb-3">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -352,10 +352,10 @@ export const FieldIntelligencePage: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => switchTab(tab.id)}
-              className={`inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold active:scale-[0.98] transition-[transform,background-color,color] cursor-pointer whitespace-nowrap ${
                 active
                   ? 'bg-[#0284C7] text-white shadow-xs'
-                  : 'bg-[#FAF6EA] dark:bg-[#16221D] border border-[#E5DCC4] dark:border-[#2A3D35] text-[#1B2A22] dark:text-[#F6F2E7] hover:bg-[#F3EBD3] dark:hover:bg-[#1D2C26]'
+                  : 'bg-white dark:bg-[#121E18] border border-black/[0.07] dark:border-white/[0.09] text-[#102B1D] dark:text-[#F4F8F5] hover:bg-[#F5F8F6] dark:hover:bg-[#192921]'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -367,9 +367,9 @@ export const FieldIntelligencePage: React.FC = () => {
 
       {/* TAB 1: Live Web-Grounded Agricultural Advisory (Google Search Grounding) */}
       {activeTab === 'search' && (
-        <div className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 sm:p-6 space-y-5">
+        <div className="rounded-[24px] border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-5 sm:p-6 space-y-5 shadow-[0_4px_24px_-12px_rgba(16,56,36,0.08)]">
           <div className="space-y-1">
-            <h2 className="font-display text-xl font-bold text-[#1B2A22] dark:text-[#F6F2E7] flex items-center gap-2">
+            <h2 className="font-display text-xl font-bold text-[#102B1D] dark:text-[#F4F8F5] flex items-center gap-2">
               <Globe className="w-5 h-5 text-[#0284C7]" />
               <span>
                 {lang === 'bn'
@@ -377,7 +377,7 @@ export const FieldIntelligencePage: React.FC = () => {
                   : 'Live Google Search Grounded Agricultural Advisory'}
               </span>
             </h2>
-            <p className="text-xs text-[#4E6056] dark:text-[#A3B5AC]">
+            <p className="text-xs text-[#51665B] dark:text-[#9CB1A6]">
               {lang === 'bn'
                 ? 'তপন ব্লকের সাম্প্রতিক আবহাওয়া, IMD সতর্কতা বা ফসলের জল-চাপ ব্যবস্থাপনা সম্পর্কে সরাসরি ওয়েব সূত্রসহ উত্তর পান।'
                 : 'Search live IMD weather advisories, West Bengal Krishi / ICAR crop guidelines, and drainage practices with verifiable web citations.'}
@@ -401,12 +401,12 @@ export const FieldIntelligencePage: React.FC = () => {
                     ? 'প্রশ্ন লিখুন (যেমন: দক্ষিণ দিনাজপুরে আমন ধানের জলাবদ্ধতা ব্যবস্থাপনা)...'
                     : 'Ask about IMD weather, paddy water-stress, or Dakshin Dinajpur agromet advisories...'
                 }
-                className="flex-1 min-h-[46px] rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#1D2C26] px-4 text-sm text-[#1B2A22] dark:text-[#F6F2E7]"
+                className="flex-1 min-h-[46px] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] bg-[#F5F8F6] dark:bg-[#182720] px-4 text-sm text-[#102B1D] dark:text-[#F4F8F5] focus:border-[#0284C7] outline-none"
               />
               <button
                 type="submit"
                 disabled={searchLoading || !searchQuery.trim()}
-                className="min-h-[46px] px-5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                className="min-h-[46px] px-5 rounded-2xl bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] cursor-pointer transition-[transform,background-color] whitespace-nowrap"
               >
                 {searchLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -417,12 +417,12 @@ export const FieldIntelligencePage: React.FC = () => {
               </button>
             </div>
 
-            <label className="inline-flex items-center gap-2 text-xs text-[#4E6056] dark:text-[#A3B5AC] cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs text-[#51665B] dark:text-[#9CB1A6] cursor-pointer">
               <input
                 type="checkbox"
                 checked={includeDiaryContext}
                 onChange={(e) => setIncludeDiaryContext(e.target.checked)}
-                className="rounded border-[#E5DCC4]"
+                className="rounded border-black/20"
               />
               <span>
                 {lang === 'bn'
@@ -434,7 +434,7 @@ export const FieldIntelligencePage: React.FC = () => {
 
           {/* Preset Prompts */}
           <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#4E6056] dark:text-[#A3B5AC]">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#51665B] dark:text-[#9CB1A6]">
               {lang === 'bn' ? 'দ্রুত নমুনা প্রশ্ন' : 'Quick Tapan Block Queries'}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -444,7 +444,7 @@ export const FieldIntelligencePage: React.FC = () => {
                   type="button"
                   disabled={searchLoading}
                   onClick={() => runGroundedSearch(pq)}
-                  className="text-left text-xs px-3 py-2 rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#1D2C26] hover:border-[#0284C7] text-[#1B2A22] dark:text-[#F6F2E7] cursor-pointer transition-colors"
+                  className="text-left text-xs px-3.5 py-2 rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-[#F5F8F6] dark:bg-[#182720] hover:border-[#0284C7] text-[#102B1D] dark:text-[#F4F8F5] active:scale-[0.99] cursor-pointer transition-colors"
                 >
                   {pq}
                 </button>
@@ -460,22 +460,22 @@ export const FieldIntelligencePage: React.FC = () => {
           )}
 
           {searchAnswer && (
-            <div className="rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#1D2C26] p-4 sm:p-5 space-y-4">
-              <div className="text-sm leading-relaxed text-[#1B2A22] dark:text-[#F6F2E7] whitespace-pre-wrap">
+            <div className="rounded-[20px] border border-black/[0.07] dark:border-white/[0.09] bg-[#F5F8F6] dark:bg-[#17251E] p-4 sm:p-5 space-y-4">
+              <div className="text-sm leading-relaxed text-[#102B1D] dark:text-[#F4F8F5] whitespace-pre-wrap">
                 {searchAnswer}
               </div>
 
               {searchQueriesUsed.length > 0 && (
-                <div className="text-[11px] text-[#4E6056] dark:text-[#A3B5AC]">
-                  <strong>{lang === 'bn' ? 'ব্যবহৃত অনুসন্ধান:' : 'Search queries:'}</strong>{' '}
+                <div className="text-[11px] text-[#51665B] dark:text-[#9CB1A6]">
+                  <strong>{lang === 'bn' ? 'ব্যবহৃত অনুসন্ধান:' : 'Topics grounded:'}</strong>{' '}
                   {searchQueriesUsed.join(' · ')}
                 </div>
               )}
 
               {searchSources.length > 0 && (
-                <div className="pt-3 border-t border-[#E5DCC4] dark:border-[#2A3D35] space-y-2">
-                  <div className="text-xs font-bold text-[#1B2A22] dark:text-[#F6F2E7]">
-                    {lang === 'bn' ? 'যাচাইকৃত ওয়েব সূত্রসমূহ' : 'Grounded Web Sources'}
+                <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-2">
+                  <div className="text-xs font-semibold text-[#102B1D] dark:text-[#F4F8F5]">
+                    {lang === 'bn' ? 'যাচাইকৃত ওয়েব ও আবহাওয়া সূত্র' : 'Grounded Web & Station Sources'}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {searchSources.map((src) => (
@@ -484,7 +484,7 @@ export const FieldIntelligencePage: React.FC = () => {
                         href={src.uri}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center justify-between gap-2 rounded-lg border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] px-3 py-2 text-xs text-[#0369A1] dark:text-[#38BDF8] hover:underline"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121D18] px-3 py-2 text-xs text-[#0284C7] dark:text-[#38BDF8] hover:border-[#0284C7]/50 transition-colors"
                       >
                         <span className="truncate font-medium">{src.title}</span>
                         <ExternalLink className="w-3.5 h-3.5 shrink-0" />
@@ -500,17 +500,17 @@ export const FieldIntelligencePage: React.FC = () => {
 
       {/* TAB 2: Smart Diary Search & Match (gemini-embedding-2) */}
       {activeTab === 'semantic' && (
-        <div className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 sm:p-6 space-y-5">
+        <div className="rounded-[24px] border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-5 sm:p-6 space-y-5 shadow-[0_4px_24px_-12px_rgba(16,56,36,0.08)]">
           <div className="space-y-1">
-            <h2 className="font-display text-xl font-bold text-[#1B2A22] dark:text-[#F6F2E7] flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-[#1E6B45] dark:text-[#4ADE80]" />
+            <h2 className="font-display text-xl font-bold text-[#102B1D] dark:text-[#F4F8F5] flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-[#146B3A] dark:text-[#4ADE80]" />
               <span>
                 {lang === 'bn'
                   ? 'স্মার্ট অর্থভিত্তিক ডায়েরি অনুসন্ধান ও মিলকরণ'
                   : 'Smart Semantic & Photo Diary Search'}
               </span>
             </h2>
-            <p className="text-xs text-[#4E6056] dark:text-[#A3B5AC]">
+            <p className="text-xs text-[#51665B] dark:text-[#9CB1A6]">
               {lang === 'bn'
                 ? `আপনার স্থানীয় IndexedDB ডায়েরির ${searchableDiaryDocs.length}টি রেকর্ডে অর্থ ও প্রসঙ্গ অনুযায়ী মিল খুঁজুন (ঐচ্ছিকভাবে জমির ছবিও যুক্ত করতে পারবেন)।`
                 : `Search across all ${searchableDiaryDocs.length} local IndexedDB rainfall, crop, and soil logs by meaning—even if exact keywords differ—or match with a field photo.`}
@@ -528,12 +528,12 @@ export const FieldIntelligencePage: React.FC = () => {
                     ? 'যেমন: "উঁচু জমিতে পাতা হলুদ ও শুষ্ক মাটি" বা "আইলের পাশে জলাবদ্ধতা"...'
                     : 'e.g. "dry cracks on upland paddy plot" or "heavy overnight monsoon flooding near bund"...'
                 }
-                className="flex-1 min-h-[46px] rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#1D2C26] px-4 text-sm text-[#1B2A22] dark:text-[#F6F2E7]"
+                className="flex-1 min-h-[46px] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] bg-[#F5F8F6] dark:bg-[#182720] px-4 text-sm text-[#102B1D] dark:text-[#F4F8F5] focus:border-[#146B3A] outline-none"
               />
               <button
                 type="button"
                 onClick={() => imageInputRef.current?.click()}
-                className="min-h-[46px] px-3.5 rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#1D2C26] hover:bg-[#F3EBD3] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="min-h-[46px] px-3.5 rounded-2xl border border-black/[0.08] dark:border-white/[0.1] bg-[#F5F8F6] dark:bg-[#182720] hover:bg-[#EAF0EC] dark:hover:bg-[#1F3128] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <ImageIcon className="w-4 h-4 text-[#B47B09] dark:text-[#F0B93E]" />
                 <span>{lang === 'bn' ? 'ছবি যোগ (ঐচ্ছিক)' : 'Match Photo'}</span>
@@ -560,7 +560,7 @@ export const FieldIntelligencePage: React.FC = () => {
                   searchableDiaryDocs.length === 0 ||
                   (!semanticQuery.trim() && !queryImageFile)
                 }
-                className="min-h-[46px] px-5 rounded-xl bg-[#1E6B45] hover:bg-[#165536] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                className="min-h-[46px] px-5 rounded-2xl bg-[#103824] hover:bg-[#0B291A] dark:bg-[#1E6B45] dark:hover:bg-[#14532D] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] cursor-pointer transition-[transform,background-color] whitespace-nowrap"
               >
                 {semanticLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -572,17 +572,17 @@ export const FieldIntelligencePage: React.FC = () => {
             </div>
 
             {queryImageFile && queryImagePreview && (
-              <div className="inline-flex items-center gap-3 rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#1D2C26] p-2 pr-3">
+              <div className="inline-flex items-center gap-3 rounded-2xl border border-black/[0.08] dark:border-white/[0.1] bg-[#F5F8F6] dark:bg-[#182720] p-2 pr-3">
                 <img
                   src={queryImagePreview}
                   alt="Query preview"
-                  className="w-12 h-12 rounded-lg object-cover"
+                  className="w-12 h-12 rounded-xl object-cover"
                 />
                 <div className="text-xs">
-                  <div className="font-semibold text-[#1B2A22] dark:text-[#F6F2E7] truncate max-w-[200px]">
+                  <div className="font-semibold text-[#102B1D] dark:text-[#F4F8F5] truncate max-w-[200px]">
                     {queryImageFile.name}
                   </div>
-                  <div className="text-[11px] text-[#4E6056] dark:text-[#A3B5AC]">
+                  <div className="text-[11px] text-[#51665B] dark:text-[#9CB1A6]">
                     {lang === 'bn' ? 'মাল্টিমোডাল ছবির মিলকরণ সক্রিয়' : 'Multimodal photo matching active'}
                   </div>
                 </div>
@@ -592,7 +592,7 @@ export const FieldIntelligencePage: React.FC = () => {
                     setQueryImageFile(null);
                     setQueryImagePreview(null);
                   }}
-                  className="p-1 rounded-lg hover:bg-black/10 cursor-pointer"
+                  className="p-1 rounded-full hover:bg-black/10 cursor-pointer"
                   aria-label="Remove query image"
                 >
                   <X className="w-4 h-4" />
@@ -610,7 +610,7 @@ export const FieldIntelligencePage: React.FC = () => {
           )}
 
           {semanticError && (
-            <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] dark:bg-[#2A1215] p-3.5 text-xs text-[#B91C1C] dark:text-[#FCA5A5] flex items-start gap-2">
+            <div className="rounded-2xl border border-[#FCA5A5] bg-[#FEF2F2] dark:bg-[#2A1215] p-3.5 text-xs text-[#B91C1C] dark:text-[#FCA5A5] flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{semanticError}</span>
             </div>
@@ -618,7 +618,7 @@ export const FieldIntelligencePage: React.FC = () => {
 
           {semanticMatches.length > 0 && (
             <div className="space-y-3">
-              <div className="text-xs text-[#4E6056] dark:text-[#A3B5AC]">
+              <div className="text-xs text-[#51665B] dark:text-[#9CB1A6]">
                 {lang === 'bn'
                   ? `মোট ${semanticEvaluated}টি ডায়েরি রেকর্ড বিশ্লেষণ করে শীর্ষ ${semanticMatches.length}টি প্রাসঙ্গিক মিল দেখানো হচ্ছে:`
                   : `Ranked top ${semanticMatches.length} semantic matches across ${semanticEvaluated} diary entries:`}
@@ -636,25 +636,25 @@ export const FieldIntelligencePage: React.FC = () => {
                   return (
                     <div
                       key={m.id}
-                      className="rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#1D2C26] p-3.5 space-y-2"
+                      className="rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-[#F5F8F6] dark:bg-[#17251E] p-3.5 space-y-2"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-start gap-2 min-w-0">
                           <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${tone}`} />
                           <div className="min-w-0">
-                            <div className="text-sm font-bold text-[#1B2A22] dark:text-[#F6F2E7] truncate">
+                            <div className="text-sm font-bold text-[#102B1D] dark:text-[#F4F8F5] truncate">
                               {m.title}
                             </div>
-                            <div className="text-[11px] text-[#4E6056] dark:text-[#A3B5AC] truncate">
+                            <div className="text-[11px] text-[#51665B] dark:text-[#9CB1A6] truncate">
                               {m.subtitle} · {formatLocalizedDate(m.date, lang)}
                             </div>
                           </div>
                         </div>
-                        <span className="shrink-0 font-mono-num text-xs font-bold px-2 py-0.5 rounded-md bg-[#FFFFFF] dark:bg-[#16221D] border border-[#E5DCC4] dark:border-[#2A3D35] text-[#0369A1] dark:text-[#38BDF8]">
+                        <span className="shrink-0 font-mono-num text-xs font-bold px-2 py-0.5 rounded-lg bg-white dark:bg-[#121D18] border border-black/[0.07] dark:border-white/[0.09] text-[#0284C7] dark:text-[#38BDF8]">
                           {m.similarity.toFixed(1)}%
                         </span>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-[#E5DCC4] dark:bg-[#2A3D35] overflow-hidden">
+                      <div className="h-1.5 w-full rounded-full bg-black/[0.07] dark:bg-white/[0.1] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-[#0284C7]"
                           style={{width: `${Math.min(100, Math.max(8, m.similarity))}%`}}
@@ -671,9 +671,9 @@ export const FieldIntelligencePage: React.FC = () => {
 
       {/* TAB 3: Document & Report Analyzer (PDF, DOCX, XLSX, PPTX) */}
       {activeTab === 'documents' && (
-        <div className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-5 sm:p-6 space-y-5">
+        <div className="rounded-[24px] border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-5 sm:p-6 space-y-5 shadow-[0_4px_24px_-12px_rgba(16,56,36,0.08)]">
           <div className="space-y-1">
-            <h2 className="font-display text-xl font-bold text-[#1B2A22] dark:text-[#F6F2E7] flex items-center gap-2">
+            <h2 className="font-display text-xl font-bold text-[#102B1D] dark:text-[#F4F8F5] flex items-center gap-2">
               <FileText className="w-5 h-5 text-[#B47B09] dark:text-[#F0B93E]" />
               <span>
                 {lang === 'bn'
@@ -681,7 +681,7 @@ export const FieldIntelligencePage: React.FC = () => {
                   : 'Agricultural Document & Report Analyzer'}
               </span>
             </h2>
-            <p className="text-xs text-[#4E6056] dark:text-[#A3B5AC]">
+            <p className="text-xs text-[#51665B] dark:text-[#9CB1A6]">
               {lang === 'bn'
                 ? 'IMD বুলেটিন, মাটি পরীক্ষার PDF, বৃষ্টিপাতের Excel শিট (.xlsx), Word রিপোর্ট (.docx) বা PowerPoint (.pptx) আপলোড করে সারসংক্ষেপ ও মূল তথ্য বের করুন।'
                 : 'Upload IMD bulletins, soil-test PDFs, rainfall Excel logs (.xlsx), Word reports (.docx), or PowerPoint decks (.pptx) to extract structured metrics and answer questions.'}
@@ -691,17 +691,17 @@ export const FieldIntelligencePage: React.FC = () => {
           <form onSubmit={runDocumentAnalysis} className="space-y-4">
             <div
               onClick={() => docInputRef.current?.click()}
-              className="rounded-xl border-2 border-dashed border-[#D49B1A]/60 bg-[#FAF6EA] dark:bg-[#1D2C26] hover:border-[#0284C7] p-6 text-center cursor-pointer transition-colors space-y-2"
+              className="rounded-2xl border-2 border-dashed border-[#0284C7]/35 bg-[#F5F8F6] dark:bg-[#17251E] hover:border-[#0284C7] p-6 text-center cursor-pointer transition-colors space-y-2"
             >
               <Upload className="w-7 h-7 mx-auto text-[#0284C7] dark:text-[#38BDF8]" />
-              <div className="text-sm font-semibold text-[#1B2A22] dark:text-[#F6F2E7]">
+              <div className="text-sm font-semibold text-[#102B1D] dark:text-[#F4F8F5]">
                 {docFile
                   ? `${docFile.name} (${(docFile.size / 1024).toFixed(1)} KB)`
                   : lang === 'bn'
                     ? 'PDF, DOCX, XLSX, PPTX বা CSV ফাইল নির্বাচন করতে ক্লিক করুন'
                     : 'Click to upload a PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), or CSV file'}
               </div>
-              <div className="text-[11px] text-[#4E6056] dark:text-[#A3B5AC]">
+              <div className="text-[11px] text-[#51665B] dark:text-[#9CB1A6]">
                 {lang === 'bn' ? 'সর্বোচ্চ ফাইল সাইজ ১৫ MB' : 'Maximum file size: 15 MB'}
               </div>
               <input
@@ -726,12 +726,12 @@ export const FieldIntelligencePage: React.FC = () => {
                     ? 'ঐচ্ছিক প্রশ্ন (যেমন: এই রিপোর্টে সর্বোচ্চ বৃষ্টিপাত ও ফসল পরামর্শ কী লেখা আছে?)'
                     : 'Optional question (e.g. Extract rainfall totals, soil pH metrics, or drainage recommendations...)'
                 }
-                className="flex-1 min-h-[46px] rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#1D2C26] px-4 text-sm text-[#1B2A22] dark:text-[#F6F2E7]"
+                className="flex-1 min-h-[46px] rounded-2xl border border-black/[0.08] dark:border-white/[0.1] bg-[#F5F8F6] dark:bg-[#182720] px-4 text-sm text-[#102B1D] dark:text-[#F4F8F5] focus:border-[#0284C7] outline-none"
               />
               <button
                 type="submit"
                 disabled={docLoading || !docFile}
-                className="min-h-[46px] px-5 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                className="min-h-[46px] px-5 rounded-2xl bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 active:scale-[0.98] cursor-pointer transition-[transform,background-color] whitespace-nowrap"
               >
                 {docLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -744,18 +744,18 @@ export const FieldIntelligencePage: React.FC = () => {
           </form>
 
           {docError && (
-            <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] dark:bg-[#2A1215] p-3.5 text-xs text-[#B91C1C] dark:text-[#FCA5A5] flex items-start gap-2">
+            <div className="rounded-2xl border border-[#FCA5A5] bg-[#FEF2F2] dark:bg-[#2A1215] p-3.5 text-xs text-[#B91C1C] dark:text-[#FCA5A5] flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{docError}</span>
             </div>
           )}
 
           {docAnalysis && (
-            <div className="rounded-xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FAF6EA] dark:bg-[#1D2C26] p-4 sm:p-5 space-y-2">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#0369A1] dark:text-[#38BDF8]">
+            <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-[#F5F8F6] dark:bg-[#17251E] p-4 sm:p-5 space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#0284C7] dark:text-[#38BDF8]">
                 {lang === 'bn' ? 'বিশ্লেষণ ফলাফল' : 'Extracted Summary & Findings'} — {docFile?.name}
               </div>
-              <div className="text-sm leading-relaxed text-[#1B2A22] dark:text-[#F6F2E7] whitespace-pre-wrap">
+              <div className="text-sm leading-relaxed text-[#102B1D] dark:text-[#F4F8F5] whitespace-pre-wrap">
                 {docAnalysis}
               </div>
             </div>

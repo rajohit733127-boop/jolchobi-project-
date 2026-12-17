@@ -143,7 +143,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Preferences: Language, Theme, Rainfall Unit */}
-      <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-6 space-y-6">
+      <section className="rounded-[22px] border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-6 space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Language */}
           <div className="space-y-2.5">
@@ -245,7 +245,7 @@ export const SettingsPage: React.FC = () => {
       </section>
 
       {/* Demonstration Mode */}
-      <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-6 space-y-4">
+      <section className="rounded-[22px] border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-6 space-y-4">
         <div className="flex items-center gap-2.5">
           <Database className="w-5 h-5 text-[#B47B09] dark:text-[#F0B93E]" />
           <h2 className="font-display text-lg font-semibold">{t.settings.demoMode}</h2>
@@ -288,7 +288,7 @@ export const SettingsPage: React.FC = () => {
 
       {/* Storage Usage & PWA Installation */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-6 space-y-4">
+        <section className="rounded-[22px] border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-6 space-y-4">
           <div className="flex items-center gap-2.5">
             <HardDrive className="w-5 h-5 text-[#0284C7]" />
             <h2 className="font-display text-lg font-semibold">{t.settings.storageUsage}</h2>
@@ -321,7 +321,7 @@ export const SettingsPage: React.FC = () => {
           </Link>
         </section>
 
-        <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-6 space-y-4">
+        <section className="rounded-[22px] border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-6 space-y-4">
           <div className="flex items-center gap-2.5">
             <Smartphone className="w-5 h-5 text-[#B47B09] dark:text-[#F0B93E]" />
             <h2 className="font-display text-lg font-semibold">{t.settings.pwaSection}</h2>
@@ -334,7 +334,7 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {/* Privacy & Scientific Reliability */}
-      <section className="rounded-2xl border border-[#E5DCC4] dark:border-[#2A3D35] bg-[#FFFFFF] dark:bg-[#16221D] p-6 space-y-4">
+      <section className="rounded-[22px] border border-black/[0.07] dark:border-white/[0.09] bg-white dark:bg-[#121E18] p-6 space-y-4">
         <div className="flex items-center gap-2.5">
           <ShieldCheck className="w-5 h-5 text-[#1E6B45] dark:text-[#4ADE80]" />
           <h2 className="font-display text-lg font-semibold">{t.settings.privacyTitle}</h2>

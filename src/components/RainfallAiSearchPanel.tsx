@@ -36,7 +36,7 @@ interface SearchResponse {
   answer: string;
   sources: Array<{title: string; uri: string}>;
   station: OpenMeteoStationSeries | null;
-  provider: 'gemini-interactions-search' | 'open-meteo-google-fallback';
+  provider: 'gemini-interactions-search' | 'gemini-station-intelligence' | 'open-meteo-google-fallback';
   fetchedAt: string;
   googleSearchUrl: string;
 }
@@ -330,9 +330,13 @@ export const RainfallAiSearchPanel: React.FC<RainfallAiSearchPanelProps> = ({
                   ? isBn
                     ? 'Gemini Interactions + Google Search যাচাইকৃত বিশ্লেষণ'
                     : 'Gemini Interactions + Google Search Grounded Report'
-                  : isBn
-                    ? 'Open-Meteo লাইভ স্টেশন + Google Search যাচাই'
-                    : 'Open-Meteo Live Station + Google Search Feed'}
+                  : result.provider === 'gemini-station-intelligence'
+                    ? isBn
+                      ? 'Gemini 4 + লাইভ Open-Meteo ও IMD বিশ্লেষণ'
+                      : 'Gemini 4 + Live Open-Meteo & IMD Intelligence'
+                    : isBn
+                      ? 'Open-Meteo লাইভ স্টেশন + Google Search যাচাই'
+                      : 'Open-Meteo Live Station + Google Search Feed'}
               </span>
             </div>
             <span className="text-[10.5px] font-mono-num text-[#4E6056] dark:text-[#94A3B8]">
